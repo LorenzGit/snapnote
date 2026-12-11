@@ -1,6 +1,10 @@
+#if os(iOS)
+import UIKit
+#else
 import AppKit
+#endif
 
-enum GuideAxis: String, CaseIterable {
+enum GuideAxis: String, Codable, CaseIterable {
     case vertical = "Vertical", horizontal = "Horizontal"
 }
 
@@ -15,7 +19,7 @@ struct GuideGeometry {
     var label: String { "\(Int(percentage.rounded()))%" }
     var start: CGPoint { vertical ? CGPoint(x: position, y: 0) : CGPoint(x: 0, y: position) }
     var end: CGPoint { vertical ? CGPoint(x: position, y: imageSize.height) : CGPoint(x: imageSize.width, y: position) }
-    var labelFont: NSFont { .monospacedDigitSystemFont(ofSize: 14, weight: .semibold) }
+    var labelFont: DrawingFont { .monospacedDigitSystemFont(ofSize: 14, weight: .semibold) }
     var naturalLabelSize: CGSize { (label as NSString).size(withAttributes: [.font: labelFont]) }
     var labelScale: CGFloat { min(1, imageSize.width / (naturalLabelSize.width + 12), imageSize.height / (naturalLabelSize.height + 12)) }
     var labelRect: CGRect {

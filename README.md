@@ -1,10 +1,21 @@
 # SnapNote
 
-Capture a region of your screen, mark it up, and copy it with a note. A small native macOS utility with no Dock icon or menu bar clutter.
+Mark up an image and share it with a note. On Mac, capture a region of the screen with a shortcut. On iPhone or iPad, open an image directly from the share sheet.
 
 ![SnapNote annotating its built-in sample](docs/screenshot.jpg)
 
-## Download
+## iPhone and iPad
+
+Open a photo or screenshot, tap **Share**, then **Edit in SnapNote** in the actions list. You can also swipe to **More** in the row of apps and choose **SnapNote**. The editor opens in the share sheet. You can also start in SnapNote and choose an image from Photos, Files, or the clipboard.
+
+- Pick a tool along the bottom in portrait or the side in landscape. On iPhones with a Dynamic Island, the tools sit on the opposite edge. Tap the chevron to hide or show the toolbar. Drag to draw an arrow, line, box, or ellipse. Tap to place a guide or text. Pinch to zoom and pan with two fingers.
+- Choose **Move** to select and drag an annotation. Drag an arrow’s end handles to resize it or the middle handle to bend it. Tap **Style** for ink, size, arrow labels, text backgrounds, square or circle constraints, and guide options.
+- Use **Note** to add a white footer beneath the image. Tap the footer to edit it, or clear its text to remove it. Use **Crop** to crop or extend and **Delete** to remove the selected mark. Applying a crop merges marks into the image. Undo restores them during that editing session.
+- Tap **Done** to save an editable draft on this device. Use **Copy** or **Save** to copy the result or save a full-resolution PNG to Files. The standalone app can also share the PNG to another app.
+
+The iOS version builds from source for iOS 17 or later. Open [the iOS project](iOS/SnapNote.xcodeproj), choose the **SnapNote** scheme and an iPhone or iPad simulator, and run. For a device build, select a development team for the app and both extensions and provision their shared App Group (`group.local.snapnote.ios`). The Mac download below is a separate build.
+
+## Mac download
 
 Download the universal Mac app from [Releases](https://github.com/LorenzGit/snapnote/releases/latest). Requires **macOS 14 or later**, on Apple Silicon or Intel.
 
@@ -12,7 +23,7 @@ Download the universal Mac app from [Releases](https://github.com/LorenzGit/snap
 2. Open SnapNote. This release is **not notarized**. If macOS blocks it, open **System Settings → Privacy & Security → Open Anyway** after attempting to launch it. See [Apple's instructions](https://support.apple.com/en-us/102445). Managed Macs may not allow this exception.
 3. Press **⌘⇧2**, grant Screen Recording permission when prompted, and select a region. macOS may request an app restart after permission changes.
 
-No account, network access, uploads, or analytics. Images stay on your Mac.
+No account, network access, uploads, or analytics. Drafts and images stay on your device until you export them.
 
 ## Annotate
 
@@ -68,7 +79,7 @@ The explicit unsigned mode creates an ad-hoc-signed universal app and ZIP under 
 
 For stable local signing, configure the ignored files described in `scripts/signing.conf.example`, then run `bash scripts/build.sh`. That path requires your chosen certificate, refuses identity fallback, and updates `build/SnapNote.app` only after verification. Keep that app's identity and location consistent between local builds.
 
-## Limits
+## Mac limits
 
 - One image at a time. Opening or capturing another replaces the current edit.
 - Edits survive closing the window, but not quitting. Saved PNGs flatten annotations and the footer; there are no editable project files yet.

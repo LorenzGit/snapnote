@@ -1,7 +1,11 @@
+#if os(iOS)
+import UIKit
+#else
 import AppKit
+#endif
 import Combine
 
-enum Tool: String, CaseIterable, Identifiable {
+enum Tool: String, Codable, CaseIterable, Identifiable {
     case select = "Move", arrow = "Arrow", pen = "Draw", rectangle = "Box", ellipse = "Ellipse", guide = "Guide", text = "Text"
     var id: String { rawValue }
     var symbol: String {
@@ -43,7 +47,10 @@ struct Mark: Identifiable {
     var id = UUID()
     var tool: Tool
     var points: [CGPoint]
-    var color: NSColor
+    #if os(iOS)
+    @CodableInk
+    #endif
+    var color: InkColor
     var width: CGFloat
     var text = ""
     var fontSize: CGFloat = 24
@@ -58,7 +65,7 @@ struct Mark: Identifiable {
     var bounds: CGRect {
         guard let first = points.first else { return .zero }
         if tool == .text {
-            let size = (text as NSString).size(withAttributes: [.font: NSFont.systemFont(ofSize: fontSize, weight: .semibold)])
+            let size = (text as NSString).size(withAttributes: [.font: DrawingFont.systemFont(ofSize: fontSize, weight: .semibold)])
             return CGRect(origin: first, size: CGSize(width: size.width + 12, height: size.height + 8))
         }
         if let arrow = ArrowGeometry(self) { return arrow.bounds.insetBy(dx: -4, dy: -4) }
@@ -75,10 +82,10 @@ struct Mark: Identifiable {
 }
 
 final class Document: ObservableObject {
-    @Published var image: NSImage?
+    @Published var image: DrawingImage?
     @Published var marks: [Mark] = []
     @Published var tool: Tool = .arrow
-    @Published var color: NSColor = .systemRed
+    @Published var color: InkColor = .systemRed
     @Published var width: CGFloat = 4
     @Published var fontSize: CGFloat = 24
     @Published var blurb = ""
@@ -98,7 +105,7 @@ final class Document: ObservableObject {
     @Published var canRedo = false
     @Published var cropRect: CGRect?
     private struct Snapshot {
-        let image: NSImage?
+        let image: DrawingImage?
         let marks: [Mark]
         let scale: CGFloat
     }
@@ -107,10 +114,14 @@ final class Document: ObservableObject {
     private var redoStack: [Snapshot] = []
     var pixelScale: CGFloat = 1
 
-    func load(_ image: NSImage) {
+    func load(_ image: DrawingImage) {
         self.image = image
+        #if os(iOS)
+        pixelScale = image.scale
+        #else
         let pixels = image.cgImage(forProposedRect: nil, context: nil, hints: nil)
         pixelScale = CGFloat(pixels?.width ?? Int(image.size.width)) / max(1, image.size.width)
+        #endif
         marks = []; blurb = ""; selected = nil; editingText = nil; cropRect = nil
         undoStack = []; redoStack = []; syncHistory()
         status = "Captured · Add a little context"
@@ -258,3 +269,7 @@ final class Document: ObservableObject {
 
     func syncHistory() { canUndo = !undoStack.isEmpty; canRedo = !redoStack.isEmpty }
 }
+
+#if os(iOS)
+extension Mark: Codable {}
+#endif

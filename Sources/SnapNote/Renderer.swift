@@ -1,4 +1,8 @@
+#if os(iOS)
+import UIKit
+#else
 import AppKit
+#endif
 
 /// Both the editor and PNG export draw in image points, with a top-left origin.
 enum Renderer {
@@ -6,7 +10,7 @@ enum Renderer {
         guard let start = mark.points.first else { return }
         mark.color.setStroke()
         mark.color.setFill()
-        let path = NSBezierPath()
+        let path = DrawingPath()
         path.lineWidth = mark.width
         path.lineCapStyle = .round
         path.lineJoinStyle = .round
@@ -14,7 +18,7 @@ enum Renderer {
         case .pen:
             path.move(to: start)
             if mark.points.count == 1 {
-                NSBezierPath(ovalIn: CGRect(x: start.x - mark.width/2, y: start.y - mark.width/2, width: mark.width, height: mark.width)).fill()
+                DrawingPath(ovalIn: CGRect(x: start.x - mark.width/2, y: start.y - mark.width/2, width: mark.width, height: mark.width)).fill()
             }
             for p in mark.points.dropFirst() { path.line(to: p) }
             path.stroke()
@@ -24,31 +28,31 @@ enum Renderer {
             arrow.head.fill()
             if !mark.text.isEmpty {
                 if mark.textBackground { drawTextBackground(in: arrow.labelBounds) }
-                NSGraphicsContext.saveGraphicsState()
-                let context = NSGraphicsContext.current?.cgContext
+                let context = currentContext
+                context?.saveGState()
                 context?.translateBy(x: arrow.labelRect.minX, y: arrow.labelRect.minY)
                 context?.scaleBy(x: arrow.labelScale, y: arrow.labelScale)
                 (mark.text as NSString).draw(at: .zero, withAttributes: [
                     .font: arrow.labelFont, .foregroundColor: mark.color
                 ])
-                NSGraphicsContext.restoreGraphicsState()
+                context?.restoreGState()
             }
         case .rectangle, .ellipse:
             guard let end = mark.points.last else { return }
             let rect = CGRect(x: min(start.x,end.x), y: min(start.y,end.y), width: abs(end.x-start.x), height: abs(end.y-start.y))
-            let outline = mark.tool == .ellipse ? NSBezierPath(ovalIn: rect) : NSBezierPath(rect: rect)
+            let outline = mark.tool == .ellipse ? DrawingPath(ovalIn: rect) : DrawingPath(rect: rect)
             outline.withWidth(mark.width).stroke()
         case .text:
             if mark.textBackground && !mark.text.isEmpty { drawTextBackground(in: mark.bounds) }
             (mark.text as NSString).draw(at: CGPoint(x: start.x + 6, y: start.y + 4), withAttributes: [
-                .font: NSFont.systemFont(ofSize: mark.fontSize, weight: .semibold), .foregroundColor: mark.color
+                .font: DrawingFont.systemFont(ofSize: mark.fontSize, weight: .semibold), .foregroundColor: mark.color
             ])
         case .guide:
             guard let imageSize, let guide = GuideGeometry(mark, imageSize: imageSize) else { return }
             path.move(to: guide.start); path.line(to: guide.end)
             path.setLineDash([0.01, max(4, mark.width * 2.5)], count: 2, phase: 0)
             path.stroke()
-            if mark.showsPercentage, let context = NSGraphicsContext.current?.cgContext {
+            if mark.showsPercentage, let context = currentContext {
                 context.saveGState()
                 context.translateBy(x: guide.labelRect.minX, y: guide.labelRect.minY)
                 context.scaleBy(x: guide.labelScale, y: guide.labelScale)
@@ -59,16 +63,28 @@ enum Renderer {
         }
     }
 
+    private static var currentContext: CGContext? {
+        #if os(iOS)
+        return UIGraphicsGetCurrentContext()
+        #else
+        return NSGraphicsContext.current?.cgContext
+        #endif
+    }
+
     private static func drawTextBackground(in rect: CGRect) {
-        NSColor.black.setFill()
-        NSBezierPath(roundedRect: rect, xRadius: 3, yRadius: 3).fill()
+        InkColor.black.setFill()
+        #if os(iOS)
+        DrawingPath(roundedRect: rect, cornerRadius: 3).fill()
+        #else
+        DrawingPath(roundedRect: rect, xRadius: 3, yRadius: 3).fill()
+        #endif
     }
 
     static func footerInset(width: CGFloat) -> CGFloat { min(20, width * 0.05) }
 
     static func footerHeight(blurb: String, width: CGFloat) -> CGFloat {
         guard !blurb.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return 0 }
-        let rect = (blurb as NSString).boundingRect(with: CGSize(width: max(1, width - 2 * footerInset(width: width)), height: .greatestFiniteMagnitude), options: [.usesLineFragmentOrigin, .usesFontLeading], attributes: footerAttributes)
+        let rect = (blurb as NSString).boundingRect(with: CGSize(width: max(1, width - 2 * footerInset(width: width)), height: .greatestFiniteMagnitude), options: [.usesLineFragmentOrigin, .usesFontLeading], attributes: footerAttributes, context: nil)
         return ceil(rect.height) + 40
     }
 
@@ -76,9 +92,10 @@ enum Renderer {
         let paragraph = NSMutableParagraphStyle()
         paragraph.lineBreakMode = .byWordWrapping
         paragraph.lineSpacing = 4
-        return [.font: NSFont.systemFont(ofSize: 12.6), .foregroundColor: NSColor(calibratedWhite: 0.13, alpha: 1), .paragraphStyle: paragraph]
+        return [.font: DrawingFont.systemFont(ofSize: 12.6), .foregroundColor: InkColor(white: 0.13, alpha: 1), .paragraphStyle: paragraph]
     }
 
+    #if os(macOS)
     static func export(image: NSImage, marks: [Mark], blurb: String, scale: CGFloat) throws -> Data {
         // A footer adds height only; it must never pad or shift the screenshot.
         let width = image.size.width
@@ -96,16 +113,16 @@ enum Renderer {
         let cg = graphics.cgContext
         cg.translateBy(x: 0, y: CGFloat(ph)); cg.scaleBy(x: scale, y: -scale)
         NSGraphicsContext.current = NSGraphicsContext(cgContext: cg, flipped: true)
-        NSColor.white.setFill(); CGRect(origin: .zero, size: size).fill()
+        InkColor.white.setFill(); CGRect(origin: .zero, size: size).fill()
         cg.saveGState()
         cg.clip(to: CGRect(origin: .zero, size: image.size))
         image.draw(in: CGRect(origin: .zero, size: image.size), from: .zero, operation: .sourceOver, fraction: 1, respectFlipped: true, hints: [.interpolation: NSImageInterpolation.high])
         marks.forEach { draw($0, imageSize: image.size) }
         cg.restoreGState()
         if footer > 0 {
-            NSColor(calibratedWhite: 0.97, alpha: 1).setFill()
+            InkColor(calibratedWhite: 0.97, alpha: 1).setFill()
             CGRect(x: 0, y: image.size.height, width: width, height: footer).fill()
-            NSColor(calibratedWhite: 0.88, alpha: 1).setFill()
+            InkColor(calibratedWhite: 0.88, alpha: 1).setFill()
             CGRect(x: 0, y: image.size.height, width: width, height: 1).fill()
             let inset = footerInset(width: width)
             (blurb as NSString).draw(in: CGRect(x: inset, y: image.size.height + 20, width: max(1, width-2*inset), height: footer-40), withAttributes: footerAttributes)
@@ -130,18 +147,20 @@ enum Renderer {
         let cg = graphics.cgContext
         cg.translateBy(x: 0, y: ph); cg.scaleBy(x: scale, y: -scale)
         NSGraphicsContext.current = NSGraphicsContext(cgContext: cg, flipped: true)
-        NSColor.black.setFill(); CGRect(origin: .zero, size: rect.size).fill()
+        InkColor.black.setFill(); CGRect(origin: .zero, size: rect.size).fill()
         source.draw(in: CGRect(x: -rect.minX, y: -rect.minY, width: image.size.width, height: image.size.height), from: .zero, operation: .sourceOver, fraction: 1, respectFlipped: true, hints: [.interpolation: NSImageInterpolation.none])
         let result = NSImage(size: rect.size)
         bitmap.size = rect.size; result.addRepresentation(bitmap)
         return result
     }
 
+    #endif
+
     enum ExportError: LocalizedError {
         case tooLarge, encoding
         var errorDescription: String? { self == .tooLarge ? "This image is too large to export. Try a smaller capture or shorter note." : "The PNG could not be encoded." }
     }
 }
-private extension NSBezierPath {
-    func withWidth(_ width: CGFloat) -> NSBezierPath { lineWidth = width; return self }
+private extension DrawingPath {
+    func withWidth(_ width: CGFloat) -> DrawingPath { lineWidth = width; return self }
 }

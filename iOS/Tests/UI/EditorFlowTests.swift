@@ -1,0 +1,215 @@
+import XCTest
+
+final class EditorFlowTests: XCTestCase {
+    func testToolbarRotatesAndRetractsAroundCanvas() throws {
+        XCUIDevice.shared.orientation = .portrait
+        defer { XCUIDevice.shared.orientation = .portrait }
+        let app = XCUIApplication()
+        app.launch()
+        let sample = app.buttons["Try the sample"]
+        if !sample.exists { app.buttons["Open image"].tap() }
+        sample.tap()
+        let canvas = app.descendants(matching: .any)["canvas"].firstMatch
+        XCTAssertTrue(canvas.waitForExistence(timeout: 5))
+        app.buttons["Box"].tap()
+        canvas.coordinate(withNormalizedOffset: CGVector(dx: 0.2, dy: 0.46)).press(forDuration: 0.1,
+            thenDragTo: canvas.coordinate(withNormalizedOffset: CGVector(dx: 0.7, dy: 0.55)))
+
+        let labels = ["Move", "Arrow", "Draw", "Box", "Ellipse", "Guide", "Text", "Style", "Crop or extend",
+                      "Add footer note", "Edit text", "Delete annotation", "Undo", "Redo", "Copy image",
+                      "Save PNG to Files", "Share PNG", "Done", "Hide toolbar"]
+        for orientation in [UIDeviceOrientation.portrait, .landscapeLeft, .landscapeRight] {
+            XCUIDevice.shared.orientation = orientation
+            // Orientation notifications arrive before UIKit finishes rotating the window.
+            let settled = NSPredicate { _, _ in
+                let screen = app.frame, image = canvas.frame, move = app.buttons["Move"].frame
+                if orientation == .portrait {
+                    return screen.height > screen.width && abs(move.minY - image.maxY) < 2
+                }
+                let onLeft = abs(image.maxX - screen.maxX) < 1 && move.midX < image.minX
+                let onRight = abs(image.minX - screen.minX) < 1 && abs(move.minX - image.maxX) < 9
+                let cutoutPhone = UIDevice.current.userInterfaceIdiom == .phone && screen.width > 2 * screen.height
+                let expectLeft = cutoutPhone && orientation == .landscapeRight
+                return screen.width > screen.height && (expectLeft ? onLeft : onRight)
+            }
+            XCTAssertEqual(XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: settled, object: nil)],
+                                          timeout: 6), .completed)
+            let expanded = canvas.frame
+            for label in labels {
+                let button = app.buttons[label]
+                XCTAssertTrue(button.isHittable, label)
+                XCTAssertTrue(app.frame.contains(button.frame), label)
+                if orientation != .portrait {
+                    XCTAssertGreaterThanOrEqual(button.frame.minY, 17, label)
+                    XCTAssertLessThanOrEqual(button.frame.maxY, app.frame.maxY - 17, label)
+                }
+                if orientation == .portrait { XCTAssertGreaterThanOrEqual(button.frame.minY, expanded.maxY - 1, label) }
+                else if expanded.minX > app.frame.minX + 1 {
+                    XCTAssertLessThanOrEqual(button.frame.maxX, expanded.minX + 1, label)
+                } else {
+                    XCTAssertGreaterThanOrEqual(button.frame.minX, expanded.maxX - 1, label)
+                }
+            }
+            let screen = app.frame, move = app.buttons["Move"].frame
+            let screenshot = XCUIScreen.main.screenshot()
+            let dockSample = CGPoint(x: move.minX + 1, y: move.minY + 3)
+            let edge: CGPoint
+            let name: String
+            if orientation == .portrait {
+                edge = CGPoint(x: screen.midX * 0.5, y: screen.maxY - 1)
+                name = "Portrait toolbar"
+            } else {
+                let leading = expanded.minX > screen.minX + 1
+                edge = CGPoint(x: leading ? 1 : screen.maxX - 1, y: screen.midY)
+                name = leading ? "Leading landscape toolbar" : "Trailing landscape toolbar"
+            }
+            XCTAssertEqual(pixel(in: screenshot.image, at: dockSample, screen: screen.size),
+                           pixel(in: screenshot.image, at: edge, screen: screen.size),
+                           "The toolbar background should reach the physical display edge")
+            let attachment = XCTAttachment(screenshot: screenshot)
+            attachment.name = name
+            attachment.lifetime = .keepAlways
+            add(attachment)
+            app.buttons["Hide toolbar"].tap()
+            XCTAssertTrue(app.buttons["Show toolbar"].isHittable)
+            XCTAssertFalse(app.buttons["Box"].exists)
+            if orientation == .portrait { XCTAssertGreaterThan(canvas.frame.height, expanded.height + 40) }
+            else { XCTAssertGreaterThan(canvas.frame.width, expanded.width + 40) }
+            app.buttons["Show toolbar"].tap()
+            XCTAssertTrue(app.buttons["Box"].isSelected)
+            XCTAssertEqual(canvas.value as? String, "1 annotations")
+        }
+    }
+
+    func testZoomRendersInDisplayCutoutMargins() throws {
+        let app = XCUIApplication()
+        defer { XCUIDevice.shared.orientation = .portrait }
+        for orientation in [UIDeviceOrientation.portrait, .landscapeLeft, .landscapeRight] {
+            XCUIDevice.shared.orientation = orientation
+            app.launch()
+            let sample = app.buttons["Try the sample"]
+            if !sample.exists { app.buttons["Open image"].tap() }
+            sample.tap()
+            let canvas = app.descendants(matching: .any)["canvas"].firstMatch
+            XCTAssertTrue(canvas.waitForExistence(timeout: 5))
+            let size = app.frame.size
+            var probes = [CGPoint(x: size.width * 0.28, y: 12)]
+            if orientation != .portrait {
+                let leadingDock = canvas.frame.minX > app.frame.minX + 1
+                probes = [CGPoint(x: leadingDock ? size.width - 36 : 36, y: size.height * 0.30)]
+            }
+            let fitted = XCUIScreen.main.screenshot().image
+            if orientation != .portrait && UIDevice.current.userInterfaceIdiom == .phone && size.width > size.height * 2 {
+                // This point is beside the Island, inside its safe-area margin. At fit it must show the canvas.
+                let color = pixel(in: fitted, at: probes[0], screen: size)
+                let channel = Int(color[0])
+                XCTAssertTrue((12...18).contains(channel) || (234...240).contains(channel), "Fitted image overlaps the Island margin: " + String(describing: color))
+                XCTAssertEqual(color[0], color[1])
+                XCTAssertEqual(color[1], color[2])
+            }
+            canvas.pinch(withScale: 3.5, velocity: 4)
+            canvas.pinch(withScale: 3.5, velocity: 4)
+            let zoomed = XCUIScreen.main.screenshot()
+            for point in probes {
+                XCTAssertNotEqual(pixel(in: fitted, at: point, screen: size),
+                                  pixel(in: zoomed.image, at: point, screen: size),
+                                  "Zoomed image should paint the display margin at \(point)")
+            }
+            let capture = XCTAttachment(screenshot: zoomed)
+            capture.name = "Zoomed display edge \(orientation.rawValue)"
+            capture.lifetime = .keepAlways
+            add(capture)
+            XCTAssertTrue(app.buttons["Done"].isHittable)
+            XCTAssertEqual(canvas.value as? String, "0 annotations")
+            app.terminate()
+        }
+    }
+
+    private func pixel(in image: UIImage, at point: CGPoint, screen: CGSize) -> [UInt8] {
+        var rgba = [UInt8](repeating: 0, count: 4)
+        rgba.withUnsafeMutableBytes { bytes in
+            let context = CGContext(data: bytes.baseAddress, width: 1, height: 1, bitsPerComponent: 8,
+                                    bytesPerRow: 4, space: CGColorSpaceCreateDeviceRGB(),
+                                    bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
+            UIGraphicsPushContext(context)
+            image.draw(in: CGRect(origin: CGPoint(x: -point.x, y: -point.y), size: screen))
+            UIGraphicsPopContext()
+        }
+        return rgba
+    }
+
+    func testDrawEditCropUndoAndReopen() throws {
+        XCUIDevice.shared.orientation = .portrait
+        let app = XCUIApplication()
+        app.launch()
+        let sample = app.buttons["Try the sample"]
+        if !sample.exists { app.buttons["Open image"].tap() }
+        sample.tap()
+
+        let canvas = app.descendants(matching: .any)["canvas"].firstMatch
+        XCTAssertTrue(canvas.waitForExistence(timeout: 5))
+        func point(_ x: CGFloat, _ y: CGFloat) -> XCUICoordinate {
+            canvas.coordinate(withNormalizedOffset: CGVector(dx: x, dy: y))
+        }
+        func drag() { point(0.23, 0.47).press(forDuration: 0.05, thenDragTo: point(0.62, 0.55)) }
+
+        for (index, tool) in ["Arrow", "Draw", "Box", "Ellipse", "Guide"].enumerated() {
+            app.buttons[tool].tap()
+            drag()
+            XCTAssertEqual(canvas.value as? String, "\(index + 1) annotations")
+        }
+        app.buttons["Text"].tap()
+        point(0.32, 0.46).tap()
+        let field = app.textViews.firstMatch
+        if field.exists { field.typeText("Review this") }
+        else { app.textFields.firstMatch.typeText("Review this") }
+        app.buttons["Apply"].tap()
+        XCTAssertEqual(canvas.value as? String, "6 annotations")
+        app.buttons["Crop or extend"].tap()
+        // In crop mode the image is inset by 32 points on each side.
+        let left = canvas.coordinate(withNormalizedOffset: CGVector(dx: 32/canvas.frame.width, dy: 0.5))
+        left.press(forDuration: 0.05, thenDragTo: point(0.22, 0.5))
+        app.buttons["Apply crop"].tap()
+        XCTAssertEqual(canvas.value as? String, "0 annotations")
+        app.buttons["Undo"].tap()
+        XCTAssertEqual(canvas.value as? String, "6 annotations")
+        app.buttons["Redo"].tap()
+        XCTAssertEqual(canvas.value as? String, "0 annotations")
+        app.buttons["Undo"].tap()
+        app.buttons["Done"].tap()
+        let draft = app.buttons.matching(identifier: "draft").firstMatch
+        XCTAssertTrue(draft.waitForExistence(timeout: 5))
+        draft.tap()
+        XCTAssertEqual(canvas.value as? String, "6 annotations")
+        app.buttons["Move"].tap()
+        point(0.62, 0.55).tap()
+        app.buttons["Delete annotation"].tap()
+        XCTAssertEqual(canvas.value as? String, "5 annotations")
+        app.buttons["Add footer note"].tap()
+        app.descendants(matching: .any)["annotationField"].firstMatch.typeText("Align the middle card.")
+        app.buttons["Apply"].tap()
+        XCTAssertEqual(app.buttons["Edit footer note"].value as? String, "Align the middle card.")
+        app.buttons["Hide toolbar"].tap()
+        let screen = app.frame
+        let screenshot = XCUIScreen.main.screenshot()
+        let capture = XCTAttachment(screenshot: screenshot)
+        capture.name = "Image with white footer"
+        capture.lifetime = .keepAlways
+        add(capture)
+        // The sample has a cream background at its outer edges. Only the note is pure white there.
+        let whiteRow = try XCTUnwrap(stride(from: screen.midY, to: screen.maxY - 60, by: 4).first { y in
+            let color = pixel(in: screenshot.image, at: CGPoint(x: screen.maxX - 3, y: y), screen: screen.size)
+            return color.prefix(3).allSatisfy { $0 == 255 }
+        })
+        app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: screen.midX, dy: whiteRow + 3)).tap()
+        XCTAssertEqual(app.descendants(matching: .any)["annotationField"].firstMatch.value as? String, "Align the middle card.")
+        app.buttons["Cancel"].tap()
+        app.buttons["Show toolbar"].tap()
+        app.buttons["Copy image"].tap()
+        app.buttons["Done"].tap()
+        app.buttons["Open image"].tap()
+        app.buttons["Paste image"].tap()
+        XCTAssertTrue(canvas.waitForExistence(timeout: 5))
+        XCTAssertEqual(canvas.value as? String, "0 annotations")
+    }
+}

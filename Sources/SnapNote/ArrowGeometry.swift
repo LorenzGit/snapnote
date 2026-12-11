@@ -1,15 +1,19 @@
+#if os(iOS)
+import UIKit
+#else
 import AppKit
+#endif
 
 /// Shared geometry keeps drawing, selection, and exported arrows in agreement.
 struct ArrowGeometry {
     let start: CGPoint
     let end: CGPoint
     let control: CGPoint
-    let shaft: NSBezierPath
-    let head: NSBezierPath
+    let shaft: DrawingPath
+    let head: DrawingPath
     let shaftWidth: CGFloat
     let labelRect: CGRect
-    let labelFont: NSFont
+    let labelFont: DrawingFont
     let labelBounds: CGRect
     let labelScale: CGFloat
     let labelAngle: CGFloat
@@ -41,7 +45,7 @@ struct ArrowGeometry {
         }
         let t = (low+high)/2, base = point(t)
         let trimmedControl = CGPoint(x: start.x+t*(control.x-start.x), y: start.y+t*(control.y-start.y))
-        shaft = NSBezierPath()
+        shaft = DrawingPath()
         shaft.move(to: start)
         shaft.curve(to: base,
                     controlPoint1: CGPoint(x: start.x+(trimmedControl.x-start.x)*2/3, y: start.y+(trimmedControl.y-start.y)*2/3),
@@ -49,7 +53,7 @@ struct ArrowGeometry {
         shaftWidth = min(mark.width, headLength*sin(0.48))
         shaft.lineWidth = shaftWidth; shaft.lineCapStyle = .round
         let angle = atan2(end.y-base.y, end.x-base.x)
-        head = NSBezierPath()
+        head = DrawingPath()
         head.move(to: end)
         head.line(to: CGPoint(x: end.x-headLength*cos(angle-0.48), y: end.y-headLength*sin(angle-0.48)))
         head.line(to: CGPoint(x: end.x-headLength*cos(angle+0.48), y: end.y-headLength*sin(angle+0.48)))
@@ -114,9 +118,9 @@ struct ArrowGeometry {
     var handle: CGPoint { point(at: 0.5) }
     var bounds: CGRect { shaft.bounds.insetBy(dx: -shaftWidth/2, dy: -shaftWidth/2).union(head.bounds).union(labelBounds) }
 
-    func contains(_ point: CGPoint) -> Bool {
+    func contains(_ point: CGPoint, minimumTolerance: CGFloat = 8) -> Bool {
         if labelBounds.contains(point) || head.contains(point) { return true }
-        let tolerance = max(8, shaftWidth/2+4)
+        let tolerance = max(minimumTolerance, shaftWidth/2+4)
         var previous = start
         for i in 1...64 {
             let next = self.point(at: CGFloat(i)/64)
