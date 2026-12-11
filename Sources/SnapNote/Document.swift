@@ -6,7 +6,7 @@ import AppKit
 import Combine
 
 enum Tool: String, Codable, CaseIterable, Identifiable {
-    case select = "Move", arrow = "Arrow", pen = "Draw", rectangle = "Box", ellipse = "Ellipse", guide = "Guide", text = "Text"
+    case select = "Move", arrow = "Arrow", pen = "Draw", rectangle = "Box", ellipse = "Ellipse", guide = "Guide", text = "Text", loupe = "Loupe"
     var id: String { rawValue }
     var symbol: String {
         switch self {
@@ -16,6 +16,7 @@ enum Tool: String, Codable, CaseIterable, Identifiable {
         case .rectangle: return "rectangle"
         case .ellipse: return "oval"
         case .guide: return "line.diagonal"
+        case .loupe: return "magnifyingglass"
         case .text: return "textformat"
         }
     }
@@ -27,6 +28,7 @@ enum Tool: String, Codable, CaseIterable, Identifiable {
         case .rectangle: return "R"
         case .ellipse: return "E"
         case .guide: return "G"
+        case .loupe: return "L"
         case .text: return "T"
         }
     }
@@ -34,10 +36,11 @@ enum Tool: String, Codable, CaseIterable, Identifiable {
         switch self {
         case .select: return "Drag a mark to move it · Delete to remove · Double-click text to edit"
         case .arrow: return "Drag toward what matters"
-        case .pen: return "Draw freely on the image"
+        case .pen: return "Draw freely on or around the image"
         case .rectangle: return "Drag a box · Hold Shift for a square"
         case .ellipse: return "Drag an ellipse · Hold Shift for a circle"
         case .guide: return "Click or drag a dotted guide · Shift+G: change direction"
+        case .loupe: return "Drag from a detail to place its lens · Drag the lens to move it"
         case .text: return "Click to type · Shift+Return: new line · Return to place · Escape to cancel"
         }
     }
@@ -62,16 +65,21 @@ struct Mark: Identifiable {
     var arrowLabelOffset: CGPoint?
     var arrowLabelAngle: CGFloat?
 
+    var loupe: Loupe?
+
     var bounds: CGRect {
         guard let first = points.first else { return .zero }
+        if let loupe { return loupe.frame(at: first) }
         if tool == .text {
             let size = (text as NSString).size(withAttributes: [.font: DrawingFont.systemFont(ofSize: fontSize, weight: .semibold)])
             return CGRect(origin: first, size: CGSize(width: size.width + 12, height: size.height + 8))
         }
         if let arrow = ArrowGeometry(self) { return arrow.bounds.insetBy(dx: -4, dy: -4) }
-        let xs = points.map(\.x), ys = points.map(\.y)
-        return CGRect(x: xs.min()!, y: ys.min()!, width: xs.max()! - xs.min()!, height: ys.max()! - ys.min()!)
-            .insetBy(dx: -max(8, width * 2), dy: -max(8, width * 2))
+        return pointBounds.insetBy(dx: -max(8, width * 2), dy: -max(8, width * 2))
+    }
+
+    var pointBounds: CGRect {
+        points.reduce(CGRect.null) { $0.union(CGRect(origin: $1, size: .zero)) }
     }
 
     func translated(by delta: CGPoint) -> Mark {
@@ -82,8 +90,8 @@ struct Mark: Identifiable {
 }
 
 final class Document: ObservableObject {
-    @Published var image: DrawingImage?
-    @Published var marks: [Mark] = []
+    @Published var image: DrawingImage? { didSet { cachedPaper = nil } }
+    @Published var marks: [Mark] = [] { didSet { cachedPaper = nil } }
     @Published var tool: Tool = .arrow
     @Published var color: InkColor = .systemRed
     @Published var width: CGFloat = 4
@@ -113,6 +121,56 @@ final class Document: ObservableObject {
     private var undoStack: [Snapshot] = []
     private var redoStack: [Snapshot] = []
     var pixelScale: CGFloat = 1
+
+    private static var preferences: UserDefaults {
+        #if os(iOS)
+        UserDefaults(suiteName: "group.local.snapnote.ios") ?? .standard
+        #else
+        .standard
+        #endif
+    }
+    @Published private(set) var loupeShape = LoupeShape(rawValue: preferences.string(forKey: "loupeShape") ?? "") ?? .circle
+    @Published private(set) var loupeZoom: CGFloat = {
+        let saved = CGFloat(preferences.double(forKey: "loupeZoom"))
+        return Loupe.zoomLevels.contains(saved) ? saved : 2
+    }()
+    var activeLoupeShape: LoupeShape { selectedMark?.loupe?.shape ?? loupeShape }
+    var activeLoupeZoom: CGFloat { selectedMark?.loupe?.zoom ?? loupeZoom }
+    private var cachedPaper: CGRect?
+    var paperBounds: CGRect {
+        if let cachedPaper { return cachedPaper }
+        let paper = Renderer.paperBounds(imageSize: image?.size ?? .zero, marks: marks)
+        cachedPaper = paper
+        return paper
+    }
+
+    func workspace(around page: CGRect) -> CGRect {
+        guard cropRect == nil, let size = image?.size else { return page }
+        if tool == .loupe {
+            let room = min(size.width, size.height) * 0.26
+            return page.insetBy(dx: -room, dy: -room)
+        }
+        // Leave a narrow drawing margin on each side, even for an exact-fit photo.
+        return page.insetBy(dx: -page.width / 30, dy: -page.height / 30)
+    }
+
+    func setLoupeStyle(shape: LoupeShape, zoom: CGFloat) {
+        loupeShape = shape
+        loupeZoom = zoom
+        Self.preferences.set(shape.rawValue, forKey: "loupeShape")
+        Self.preferences.set(Double(zoom), forKey: "loupeZoom")
+        guard var mark = selectedMark, let lens = mark.loupe, lens.shape != shape || lens.zoom != zoom else { return }
+        mark.loupe?.shape = shape
+        mark.loupe?.zoom = zoom
+        commit(marks.map { $0.id == mark.id ? mark : $0 })
+    }
+
+    func makeLoupe(at point: CGPoint) -> Mark {
+        let size = image?.size ?? .zero
+        return Mark(tool: .loupe, points: [point], color: color, width: width,
+                    loupe: Loupe(source: point, diameter: min(size.width, size.height) * 0.30,
+                                 shape: loupeShape, zoom: loupeZoom))
+    }
 
     func load(_ image: DrawingImage) {
         self.image = image
@@ -151,19 +209,20 @@ final class Document: ObservableObject {
     }
 
     func beginCrop() {
-        guard let image else { return }
+        guard image != nil else { return }
         selected = nil
-        cropRect = CGRect(origin: .zero, size: image.size)
+        cropRect = paperBounds
     }
 
     func applyCrop() throws {
         guard let image, let cropRect else { return }
+        if cropRect == paperBounds { self.cropRect = nil; return }
         let scale = max(1, pixelScale)
         let rect = CGRect(x: (cropRect.minX*scale).rounded()/scale,
                           y: (cropRect.minY*scale).rounded()/scale,
                           width: max(1, (cropRect.width*scale).rounded())/scale,
                           height: max(1, (cropRect.height*scale).rounded())/scale)
-        if rect == CGRect(origin: .zero, size: image.size) { self.cropRect = nil; return }
+        if rect == paperBounds { self.cropRect = nil; return }
         let result = try Renderer.crop(image: image, marks: marks, rect: rect, scale: scale)
         undoStack.append(snapshot)
         if undoStack.count > 100 { undoStack.removeFirst() }

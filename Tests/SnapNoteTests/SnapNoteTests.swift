@@ -57,7 +57,7 @@ final class SnapNoteTests: XCTestCase {
             for scale: CGFloat in [1,2] {
                 let plain = try XCTUnwrap(NSBitmapImageRep(data: Renderer.export(image: image, marks: [mark], blurb: "", scale: scale)))
                 let captioned = try XCTUnwrap(NSBitmapImageRep(data: Renderer.export(image: image, marks: [mark], blurb: "A footer that wraps under the screenshot.", scale: scale)))
-                XCTAssertEqual(captioned.pixelsWide,Int(width*scale))
+                XCTAssertEqual(captioned.pixelsWide, plain.pixelsWide)
                 XCTAssertGreaterThan(captioned.pixelsHigh,plain.pixelsHigh)
                 for x in [0, 1, plain.pixelsWide/2, plain.pixelsWide-2, plain.pixelsWide-1] {
                     for y in [Int(5*scale),Int(30*scale),Int(75*scale)] {
@@ -186,13 +186,13 @@ final class SnapNoteTests: XCTestCase {
         let canvas = AnnotationCanvas(document: doc)
         let window = NSWindow(contentRect: CGRect(x: 0,y: 0,width: 800,height: 600), styleMask: [.titled], backing: .buffered, defer: false)
         window.contentView = canvas
-        XCTAssertEqual(canvas.imageRect, CGRect(x: 0,y: 100,width: 800,height: 400))
+        XCTAssertEqual(canvas.imageRect, CGRect(x: 25,y: 112.5,width: 750,height: 375))
         func event(_ type: NSEvent.EventType, _ x: CGFloat, _ y: CGFloat) -> NSEvent {
             NSEvent.mouseEvent(with: type, location: CGPoint(x: x,y: y), modifierFlags: [], timestamp: 0, windowNumber: window.windowNumber, context: nil, eventNumber: 1, clickCount: 1, pressure: 1)!
         }
-        canvas.mouseDown(with: event(.leftMouseDown,200,400))
-        canvas.mouseDragged(with: event(.leftMouseDragged,600,200))
-        canvas.mouseUp(with: event(.leftMouseUp,600,200))
+        canvas.mouseDown(with: event(.leftMouseDown,212.5,393.75))
+        canvas.mouseDragged(with: event(.leftMouseDragged,587.5,206.25))
+        canvas.mouseUp(with: event(.leftMouseUp,587.5,206.25))
         XCTAssertEqual(doc.marks.first?.points, [CGPoint(x: 50,y: 25), CGPoint(x: 150,y: 75)])
         let data = try Renderer.export(image: image, marks: doc.marks, blurb: "", scale: 1)
         let bitmap = try XCTUnwrap(NSBitmapImageRep(data: data))

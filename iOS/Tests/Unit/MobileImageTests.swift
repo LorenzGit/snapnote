@@ -5,6 +5,82 @@ import UniformTypeIdentifiers
 @testable import SnapNote
 
 final class MobileImageTests: XCTestCase {
+    func testShadowFallsBelowTheShapeAtEachExportScale() throws {
+        let size = CGSize(width: 100, height: 80)
+        let bounds = CGRect(origin: .zero, size: size)
+        let image = UIGraphicsImageRenderer(size: size).image { renderer in
+            UIColor.white.setFill()
+            renderer.fill(bounds)
+        }
+        let box = Mark(tool: .rectangle, points: [CGPoint(x: 20, y: 20), CGPoint(x: 80, y: 60)], color: .red, width: 4)
+        for scale: CGFloat in [1, 2, 3] {
+            let result = try Renderer.render(image: image, marks: [box], rect: bounds, scale: scale)
+            let cg = try XCTUnwrap(result.cgImage)
+            func luminance(at y: CGFloat) throws -> UInt8 {
+                let sample = try XCTUnwrap(cg.cropping(to: CGRect(x: 50*scale, y: y*scale, width: 1, height: 1)))
+                var value: UInt8 = 0
+                let context = try XCTUnwrap(CGContext(data: &value, width: 1, height: 1, bitsPerComponent: 8,
+                                                      bytesPerRow: 1, space: CGColorSpaceCreateDeviceGray(), bitmapInfo: 0))
+                context.draw(sample, in: CGRect(x: 0, y: 0, width: 1, height: 1))
+                return value
+            }
+            let shadow = try luminance(at: 64)
+            XCTAssertLessThan(Int(shadow) + 10, Int(try luminance(at: 16)), "Export scale " + String(describing: scale))
+            XCTAssertGreaterThan(shadow, 140)
+        }
+    }
+
+    func testOffImageLensDraftAndExport() throws {
+        let size = CGSize(width: 160, height: 100)
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1
+        let source = UIGraphicsImageRenderer(size: size, format: format).image { renderer in
+            UIColor.blue.setFill()
+            renderer.fill(CGRect(origin: .zero, size: size))
+            UIColor.red.setFill()
+            renderer.fill(CGRect(x: 20, y: 12, width: 40, height: 30))
+        }
+        let session = try DraftSession(data: XCTUnwrap(source.pngData()))
+        let doc = session.document
+        let center = CGPoint(x: 190, y: 126)
+        var mark = doc.makeLoupe(at: CGPoint(x: 40, y: 27))
+        mark.points = [center]
+        mark.loupe?.shape = .rectangle
+        mark.loupe?.zoom = 3
+        doc.commit([mark])
+        try session.save()
+        let folder = try XCTUnwrap(session.folder)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let reopened = try DraftSession(folder: folder).document
+        XCTAssertEqual(reopened.marks.first?.loupe, mark.loupe)
+        XCTAssertEqual(reopened.marks.first?.points, [center])
+        let paper = reopened.paperBounds
+        XCTAssertGreaterThan(paper.width, size.width)
+        XCTAssertGreaterThan(paper.height, size.height)
+        let output = try Renderer.render(image: source, marks: reopened.marks, scale: 1, note: "Look here")
+        let cg = try XCTUnwrap(output.cgImage)
+        XCTAssertEqual(cg.width, Int(paper.width))
+        XCTAssertGreaterThan(cg.height, Int(paper.height))
+        func pixel(_ p: CGPoint, in image: CGImage) throws -> [UInt8] {
+            let sample = try XCTUnwrap(image.cropping(to: CGRect(origin: p, size: CGSize(width: 1, height: 1))))
+            var bytes = [UInt8](repeating: 0, count: 4)
+            try bytes.withUnsafeMutableBytes { buffer in
+                let context = try XCTUnwrap(CGContext(data: buffer.baseAddress, width: 1, height: 1, bitsPerComponent: 8,
+                    bytesPerRow: 4, space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
+                context.draw(sample, in: CGRect(x: 0, y: 0, width: 1, height: 1))
+            }
+            return bytes
+        }
+        XCTAssertEqual(try pixel(center, in: cg), [255,0,0,255])
+        XCTAssertEqual(try pixel(CGPoint(x: 190, y: 5), in: cg), [255,255,255,255])
+        // The same corner is magnified by the rectangular lens and outside the circular lens.
+        let corner = CGPoint(x: center.x+16, y: center.y+9)
+        XCTAssertEqual(try pixel(corner, in: cg), [255,0,0,255])
+        mark.loupe?.shape = .circle
+        let circle = try Renderer.render(image: source, marks: [mark], scale: 1)
+        XCTAssertGreaterThan(try pixel(corner, in: XCTUnwrap(circle.cgImage))[1], 150)
+    }
+
     func testOrientedImageDraftAndFullResolutionExport() throws {
         let format = UIGraphicsImageRendererFormat()
         format.scale = 1

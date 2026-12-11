@@ -17,12 +17,35 @@ final class EllipseTests: XCTestCase {
                     let color = try XCTUnwrap(bitmap.colorAt(x: Int(point.x*scale), y: Int(point.y*scale))?.usingColorSpace(.deviceRGB))
                     XCTAssertLessThan(color.greenComponent, 0.3, "Ellipse edge must render")
                 }
+                // The shadow below the bottom edge is darker than the same distance above the top.
+                let below = try XCTUnwrap(bitmap.colorAt(x: Int(120*scale), y: Int(144*scale))?.usingColorSpace(.deviceRGB))
+                let above = try XCTUnwrap(bitmap.colorAt(x: Int(120*scale), y: Int(36*scale))?.usingColorSpace(.deviceRGB))
+                XCTAssertLessThan(below.greenComponent, above.greenComponent - 0.04)
+                XCTAssertGreaterThan(below.greenComponent, 0.55)
                 for point in [CGPoint(x: 40, y: 40), CGPoint(x: 200, y: 140), CGPoint(x: 120, y: 90)] {
                     let color = try XCTUnwrap(bitmap.colorAt(x: Int(point.x*scale), y: Int(point.y*scale))?.usingColorSpace(.deviceRGB))
                     XCTAssertGreaterThan(color.greenComponent, 0.9, "Corners and center must remain unfilled")
                 }
             }
         }
+    }
+
+    func testCanvasShadowFallsBelowTheOutline() throws {
+        let size = CGSize(width: 200, height: 120)
+        let doc = Document()
+        doc.load(NSImage(size: size, flipped: true) { rect in
+            NSColor.white.setFill(); rect.fill(); return true
+        })
+        doc.commit([Mark(tool: .rectangle, points: [CGPoint(x: 30, y: 30), CGPoint(x: 170, y: 90)], color: .red, width: 4)])
+        let window = NSWindow(contentRect: CGRect(origin: .zero, size: size), styleMask: [.borderless], backing: .buffered, defer: false)
+        let canvas = AnnotationCanvas(document: doc)
+        window.contentView = canvas
+        let bitmap = try XCTUnwrap(canvas.bitmapImageRepForCachingDisplay(in: canvas.bounds))
+        canvas.cacheDisplay(in: canvas.bounds, to: bitmap)
+        let scale = CGFloat(bitmap.pixelsWide) / size.width
+        let above = try XCTUnwrap(bitmap.colorAt(x: Int(100*scale), y: Int((canvas.imageRect.minY + 26*canvas.zoom)*scale))?.usingColorSpace(.deviceRGB))
+        let below = try XCTUnwrap(bitmap.colorAt(x: Int(100*scale), y: Int((canvas.imageRect.minY + 94*canvas.zoom)*scale))?.usingColorSpace(.deviceRGB))
+        XCTAssertLessThan(below.greenComponent, above.greenComponent - 0.04)
     }
 
     func testEllipseDragCircleConstraintMoveAndUndo() throws {
@@ -33,7 +56,7 @@ final class EllipseTests: XCTestCase {
         window.contentView = canvas
         func drag(_ start: CGPoint, _ end: CGPoint, shift: Bool = false) {
             func event(_ type: NSEvent.EventType, _ p: CGPoint) -> NSEvent {
-                NSEvent.mouseEvent(with: type, location: CGPoint(x: p.x, y: 600-p.y), modifierFlags: shift ? [.shift] : [], timestamp: 0, windowNumber: window.windowNumber, context: nil, eventNumber: 1, clickCount: 1, pressure: 1)!
+                NSEvent.mouseEvent(with: type, location: canvas.windowPoint(forImagePoint: p), modifierFlags: shift ? [.shift] : [], timestamp: 0, windowNumber: window.windowNumber, context: nil, eventNumber: 1, clickCount: 1, pressure: 1)!
             }
             canvas.mouseDown(with: event(.leftMouseDown, start)); canvas.mouseDragged(with: event(.leftMouseDragged, end)); canvas.mouseUp(with: event(.leftMouseUp, end))
         }
@@ -46,8 +69,8 @@ final class EllipseTests: XCTestCase {
         doc.tool = .ellipse
         drag(CGPoint(x: 500, y: 400), CGPoint(x: 350, y: 320), shift: true)
         XCTAssertEqual(doc.marks[1].points, [CGPoint(x: 500, y: 400), CGPoint(x: 350, y: 250)])
-        drag(CGPoint(x: 750, y: 550), CGPoint(x: 790, y: 600), shift: true)
-        XCTAssertEqual(doc.marks[2].points, [CGPoint(x: 750, y: 550), CGPoint(x: 800, y: 600)])
+        drag(CGPoint(x: 750, y: 550), CGPoint(x: 790, y: 616), shift: true)
+        XCTAssertEqual(doc.marks[2].points, [CGPoint(x: 750, y: 550), CGPoint(x: 816, y: 616)])
         drag(CGPoint(x: 50, y: 50), CGPoint(x: 90, y: 50))
         XCTAssertEqual(doc.marks.count, 3, "Flat drags must not add invisible ellipses")
         doc.undo(); doc.undo(); doc.undo(); XCTAssertTrue(doc.marks.isEmpty)

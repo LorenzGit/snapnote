@@ -79,6 +79,10 @@ struct Editor: View {
                             document.setTextBackground(!document.activeTextBackground)
                         }.focusable(false)
                     }
+                    if tool == .loupe && (document.tool == .loupe || document.selectedMark?.loupe != nil) {
+                        Menu { LoupeSettings(document: document) } label: { Text(Loupe.zoomLabel(document.activeLoupeZoom)) }
+                            .menuStyle(.borderlessButton).fixedSize().accessibilityLabel("Loupe settings")
+                    }
                     if tool == .guide && (document.tool == .guide || document.selectedGuide != nil) { guideOptions }
                     if tool == .arrow && (document.tool == .arrow || document.selectedArrow != nil) {
                         arrowLabelMenu
@@ -323,6 +327,8 @@ struct Editor: View {
             Text("SnapNote").font(.headline)
             Button("Open image…   ⌘O") { settings = false; app.openImage() }.help("Open an image file · ⌘O")
             Button("Paste image   ⌘V") { settings = false; app.pasteImage() }.help("Open the image on the clipboard · ⌘V")
+            Divider()
+            LoupeSettings(document: document)
             Divider()
             Toggle("Launch at login", isOn: Binding(get: { SMAppService.mainApp.status == .enabled }, set: { enabled in
                 do { if enabled { try SMAppService.mainApp.register() } else { try SMAppService.mainApp.unregister() } }

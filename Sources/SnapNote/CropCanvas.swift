@@ -26,12 +26,13 @@ final class CropView: NSView {
     required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
 
     var zoom: CGFloat {
-        guard let size = document.image?.size else { return 1 }
+        let size = document.paperBounds.size
+        guard size.width > 0, size.height > 0 else { return 1 }
         return max(0.001, min(max(1, bounds.width-160)/size.width, max(1, bounds.height-160)/size.height))
     }
     var imageOrigin: CGPoint {
-        let size = document.image?.size ?? .zero
-        return CGPoint(x: (bounds.width-size.width*zoom)/2, y: (bounds.height-size.height*zoom)/2)
+        let paper = document.paperBounds
+        return CGPoint(x: bounds.midX-paper.midX*zoom, y: bounds.midY-paper.midY*zoom)
     }
     func point(_ event: NSEvent) -> CGPoint {
         let p = convert(event.locationInWindow, from: nil)
@@ -47,11 +48,7 @@ final class CropView: NSView {
         cg.saveGState(); defer { cg.restoreGState() }
         cg.translateBy(x: imageOrigin.x, y: imageOrigin.y); cg.scaleBy(x: zoom, y: zoom)
         NSColor.black.setFill(); crop.fill()
-        cg.saveGState()
-        cg.clip(to: CGRect(origin: .zero, size: image.size))
-        image.draw(in: CGRect(origin: .zero, size: image.size), from: .zero, operation: .sourceOver, fraction: 1, respectFlipped: true, hints: nil)
-        document.marks.forEach { Renderer.draw($0, imageSize: image.size) }
-        cg.restoreGState()
+        Renderer.drawArtwork(image: image, marks: document.marks, shadowScaleY: zoom)
         let visible = CGRect(x: -imageOrigin.x/zoom, y: -imageOrigin.y/zoom, width: bounds.width/zoom, height: bounds.height/zoom)
         let mask = NSBezierPath(rect: visible); mask.append(NSBezierPath(rect: crop)); mask.windingRule = .evenOdd
         NSColor.black.withAlphaComponent(0.6).setFill(); mask.fill()

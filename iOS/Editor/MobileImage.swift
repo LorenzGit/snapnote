@@ -86,7 +86,8 @@ extension Renderer {
         var errorDescription: String? { "There isn’t enough memory for this full-resolution image. Save the draft with Done and try again in SnapNote." }
     }
 
-    static func render(image: UIImage, marks: [Mark], rect: CGRect, scale: CGFloat, note: String = "", raster: UIImage? = nil) throws -> UIImage {
+    static func render(image: UIImage, marks: [Mark], rect requestedRect: CGRect? = nil, scale: CGFloat, note: String = "", raster: UIImage? = nil) throws -> UIImage {
+        let rect = requestedRect ?? Renderer.paperBounds(imageSize: image.size, marks: marks)
         let footer = ImageFooter(note: note, imageSize: rect.size)
         let size = CGSize(width: rect.width, height: rect.height + (footer?.bounds.height ?? 0))
         guard size.width > 0, size.height > 0, size.width * size.height * scale * scale <= 64_000_000 else {
@@ -110,12 +111,7 @@ extension Renderer {
             cg.saveGState()
             cg.clip(to: CGRect(origin: .zero, size: rect.size))
             cg.translateBy(x: -rect.minX, y: -rect.minY)
-            let bounds = CGRect(origin: .zero, size: image.size)
-            cg.clip(to: bounds)
-            UIColor.white.setFill()
-            cg.fill(bounds)
-            (raster ?? image).draw(in: bounds)
-            marks.forEach { draw($0, imageSize: image.size) }
+            drawArtwork(image: image, marks: marks, raster: raster)
             cg.restoreGState()
             footer?.draw(in: cg)
         }

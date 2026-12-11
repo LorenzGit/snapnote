@@ -53,6 +53,13 @@ struct StylePanel: View {
     var body: some View {
         NavigationStack {
             Form {
+                if active == .loupe {
+                    Section {
+                        LoupeSettings(document: doc)
+                    } header: { Text("Loupe") } footer: {
+                        Text("Drag the lens to move it, its handle to resize it, or the dashed source area to change the detail.")
+                    }
+                }
                 Section("Ink") {
                     HStack(spacing: 2) {
                         ForEach(palette, id: \.0) { name, color in

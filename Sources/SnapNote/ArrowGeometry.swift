@@ -62,6 +62,12 @@ struct ArrowGeometry {
         if mark.text.isEmpty { labelRect = .null; labelBounds = .null; labelScale = 1; labelAngle = 0; return }
         let size = (mark.text as NSString).size(withAttributes: [.font: labelFont])
         let padding = mark.textBackground ? CGSize(width: 12, height: 8) : .zero
+        // Past a photo edge, move the label's placement limits along with the tail.
+        let labelArea = imageSize.map { size in
+            CGRect(x: start.x - min(max(0, start.x), size.width),
+                   y: start.y - min(max(0, start.y), size.height),
+                   width: size.width, height: size.height)
+        }
         let natural = CGSize(width: size.width + padding.width, height: size.height + padding.height)
         let scale = imageSize.map { min(1, $0.width / max(1, natural.width + 8), $0.height / max(1, natural.height + 8)) } ?? 1
         labelScale = scale
@@ -69,10 +75,10 @@ struct ArrowGeometry {
         if let offset = mark.arrowLabelOffset {
             labelAngle = 0
             var origin = CGPoint(x: start.x+offset.x, y: start.y+offset.y)
-            if let imageSize {
+            if let labelArea {
                 let margin = 4 * scale
-                origin.x = min(max(margin, origin.x), imageSize.width-box.width-margin)
-                origin.y = min(max(margin, origin.y), imageSize.height-box.height-margin)
+                origin.x = min(max(labelArea.minX + margin, origin.x), labelArea.maxX - box.width - margin)
+                origin.y = min(max(labelArea.minY + margin, origin.y), labelArea.maxY - box.height - margin)
             }
             labelBounds = CGRect(origin: origin, size: box)
             labelRect = labelBounds.insetBy(dx: padding.width*scale/2, dy: padding.height*scale/2)
@@ -92,10 +98,10 @@ struct ArrowGeometry {
             var rect = CGRect(x: start.x + vx*distance - box.width/2,
                               y: start.y + vy*distance - box.height/2, width: box.width, height: box.height)
             let desired = rect.origin
-            if let imageSize {
+            if let labelArea {
                 let margin = 4 * scale
-                rect.origin.x = min(max(margin, rect.minX), imageSize.width-box.width-margin)
-                rect.origin.y = min(max(margin, rect.minY), imageSize.height-box.height-margin)
+                rect.origin.x = min(max(labelArea.minX + margin, rect.minX), labelArea.maxX - box.width - margin)
+                rect.origin.y = min(max(labelArea.minY + margin, rect.minY), labelArea.maxY - box.height - margin)
             }
             let clearance = rect.insetBy(dx: -shaftWidth/2-3, dy: -shaftWidth/2-3)
             var collisions = 0

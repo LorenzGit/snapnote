@@ -104,8 +104,9 @@ final class DraftSession: ObservableObject {
         savedImage = image
         sourceData = nil
         if let previous, previous != filename { try? FileManager.default.removeItem(at: destination.appendingPathComponent(previous)) }
-        let previewScale = min(1, 320 / max(image.size.width, image.size.height))
-        let preview = try? Renderer.render(image: image, marks: document.marks, rect: CGRect(origin: .zero, size: image.size), scale: previewScale, note: document.blurb, raster: displayImage(for: image))
+        let paper = document.paperBounds
+        let previewScale = min(1, 320 / max(paper.width, paper.height))
+        let preview = try? Renderer.render(image: image, marks: document.marks, scale: previewScale, note: document.blurb, raster: displayImage(for: image))
         try? preview?.jpegData(compressionQuality: 0.8)?.write(to: destination.appendingPathComponent("preview.jpg"), options: .atomic)
     }
 }

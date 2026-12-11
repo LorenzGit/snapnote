@@ -60,10 +60,12 @@ final class ImageSurface: UIView, UIGestureRecognizerDelegate {
     private var original: Mark?
     private var start: CGPoint?
     private var handle: Int?
+    private var lensHandle: Mark.LensHandle?
     private var initialCrop: CGRect?
     // Fit the whole image in the unobstructed editor, but draw zoomed pixels across the full surface.
     private var viewport = CGRect.zero
     private var fittedViewport = CGRect.zero
+    private var paper = CGRect.zero
     private var footer: ImageFooter?
     private var displayedNote = ""
     private var magnification: CGFloat = 1
@@ -118,13 +120,17 @@ final class ImageSurface: UIView, UIGestureRecognizerDelegate {
     func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith otherGestureRecognizer: UIGestureRecognizer) -> Bool { otherGestureRecognizer.view === self }
 
     private var size: CGSize { document.image?.size ?? CGSize(width: 1, height: 1) }
-    private var contentHeight: CGFloat { footer?.bounds.maxY ?? size.height }
+    private var workArea: CGRect {
+        let page = CGRect(x: paper.minX, y: paper.minY, width: paper.width, height: footer?.bounds.maxY ?? paper.height)
+        return document.workspace(around: page)
+    }
     private var scale: CGFloat {
         let margin: CGFloat = cropping ? 64 : 0
-        return max(0.001, min((fittedViewport.width-margin)/size.width, (fittedViewport.height-margin)/contentHeight) * magnification)
+        return max(0.001, min((fittedViewport.width-margin)/max(1,workArea.width),
+                              (fittedViewport.height-margin)/max(1,workArea.height)) * magnification)
     }
     private var origin: CGPoint {
-        CGPoint(x: fittedViewport.midX + offset.x - size.width*scale/2, y: fittedViewport.midY + offset.y - contentHeight*scale/2)
+        CGPoint(x: fittedViewport.midX + offset.x - workArea.midX*scale, y: fittedViewport.midY + offset.y - workArea.midY*scale)
     }
     private func imagePoint(_ p: CGPoint) -> CGPoint {
         CGPoint(x: (p.x-origin.x)/scale, y: (p.y-origin.y)/scale)
@@ -137,9 +143,11 @@ final class ImageSurface: UIView, UIGestureRecognizerDelegate {
         let imageChanged = displayedImage !== document.image
         let cropChanged = cropping != (document.cropRect != nil)
         let note = document.cropRect == nil ? document.blurb : ""
-        if imageChanged || displayedNote != note {
+        let nextPaper = document.paperBounds
+        if imageChanged || displayedNote != note || paper != nextPaper {
+            paper = nextPaper
             displayedNote = note
-            footer = ImageFooter(note: note, imageSize: size)
+            footer = ImageFooter(note: note, imageSize: paper.size)
         }
         fittedViewport = fit.isEmpty ? rect : fit
         viewport = rect
@@ -154,18 +162,18 @@ final class ImageSurface: UIView, UIGestureRecognizerDelegate {
         accessibilityValue = "\(document.marks.count) annotations"
     }
     private func clampOffset() {
-        let x = max(0, (size.width*scale-fittedViewport.width)/2)
-        let y = max(0, (contentHeight*scale-fittedViewport.height)/2)
+        let x = max(0, (workArea.width*scale-fittedViewport.width)/2)
+        let y = max(0, (workArea.height*scale-fittedViewport.height)/2)
         offset = CGPoint(x: min(x,max(-x,offset.x)), y: min(y,max(-y,offset.y)))
     }
     @objc private func zoomed(_ gesture: UIPinchGestureRecognizer) {
         guard !cropping else { return }
         let center = gesture.location(in: self)
         let focus = imagePoint(center)
-        magnification = min(8, max(1, magnification * gesture.scale))
+        magnification = min(8, max(0.5, magnification * gesture.scale))
         gesture.scale = 1
-        offset = CGPoint(x: center.x-fittedViewport.midX-(focus.x-size.width/2)*scale,
-                         y: center.y-fittedViewport.midY-(focus.y-contentHeight/2)*scale)
+        offset = CGPoint(x: center.x-fittedViewport.midX-(focus.x-workArea.midX)*scale,
+                         y: center.y-fittedViewport.midY-(focus.y-workArea.midY)*scale)
         clampOffset()
         setNeedsDisplay()
     }
@@ -181,27 +189,27 @@ final class ImageSurface: UIView, UIGestureRecognizerDelegate {
 
     override func draw(_ rect: CGRect) {
         guard let image = document.image, let cg = UIGraphicsGetCurrentContext() else { return }
-        if magnification == 1 { cg.clip(to: fittedViewport) }
+        if magnification <= 1 { cg.clip(to: fittedViewport) }
         cg.translateBy(x: origin.x, y: origin.y)
         cg.scaleBy(x: scale, y: scale)
         if let crop = document.cropRect {
             UIColor.black.setFill()
             cg.fill(crop)
         }
-        let imageBounds = CGRect(origin: .zero, size: size)
-        cg.saveGState()
-        cg.clip(to: imageBounds)
-        UIColor.white.setFill()
-        cg.fill(imageBounds)
-        displayImage(image).draw(in: imageBounds)
-        for mark in document.marks where mark.id != draft?.id { Renderer.draw(mark, imageSize: size) }
-        if let draft { Renderer.draw(draft, imageSize: size) }
-        cg.restoreGState()
-
-        footer?.draw(in: cg)
+        var marks = document.marks.filter { $0.id != draft?.id }
+        if let draft { marks.append(draft) }
+        let visiblePaper = draft == nil ? paper : Renderer.paperBounds(imageSize: size, marks: marks)
+        Renderer.drawArtwork(image: image, marks: marks, shadowScaleY: scale, raster: displayImage(image), paperBounds: visiblePaper)
+        if let footer {
+            cg.saveGState()
+            cg.translateBy(x: visiblePaper.minX, y: visiblePaper.minY)
+            if visiblePaper.size == paper.size { footer.draw(in: cg) }
+            else { ImageFooter(note: displayedNote, imageSize: visiblePaper.size)?.draw(in: cg) }
+            cg.restoreGState()
+        }
 
         if let crop = document.cropRect {
-            let shade = UIBezierPath(rect: imageBounds.union(crop))
+            let shade = UIBezierPath(rect: paper.union(crop))
             shade.append(UIBezierPath(rect: crop))
             shade.usesEvenOddFillRule = true
             UIColor.black.withAlphaComponent(0.55).setFill()
@@ -220,6 +228,7 @@ final class ImageSurface: UIView, UIGestureRecognizerDelegate {
             cg.restoreGState()
             if let arrow { [arrow.start, arrow.handle, arrow.end].forEach { drawHandle($0, in: cg, color: .systemBlue) } }
         }
+        (draft ?? document.selectedMark)?.drawLoupeControls(in: cg, scale: scale)
     }
     private func drawHandle(_ point: CGPoint, in cg: CGContext, color: UIColor) {
         let r = 5/scale
@@ -244,6 +253,7 @@ final class ImageSurface: UIView, UIGestureRecognizerDelegate {
         draft = nil
         original = nil
         start = nil
+        lensHandle = nil
         initialCrop = nil
         handle = nil
         drawingTouch = nil
@@ -259,7 +269,7 @@ final class ImageSurface: UIView, UIGestureRecognizerDelegate {
         drawingTouch = touch
         let p = imagePoint(touch.location(in: self))
         start = p
-        if footer?.bounds.contains(p) == true { return }
+        if footer?.bounds.offsetBy(dx: paper.minX, dy: paper.minY).contains(p) == true { return }
         if let crop = document.cropRect {
             handle = nearest(cropHandles(crop), to: p)
             if handle == nil {
@@ -276,16 +286,24 @@ final class ImageSurface: UIView, UIGestureRecognizerDelegate {
             if handle != nil || crop.contains(p) { initialCrop = crop }
             return
         }
-        if let selected = document.selectedArrow, let arrow = ArrowGeometry(selected, imageSize: size),
+        if (document.tool == .select || document.tool == .arrow), let selected = document.selectedArrow, let arrow = ArrowGeometry(selected, imageSize: size),
            let index = nearest([arrow.start, arrow.handle, arrow.end], to: p) {
             handle = index
             original = selected
             draft = selected
             return
         }
-        guard CGRect(origin: .zero, size: size).contains(p) else { clearDrag(); return }
+        if document.tool == .select || document.tool == .loupe, let mark = document.selectedMark,
+           let handle = mark.lensHandle(at: p, tolerance: 12/scale) {
+            lensHandle = handle; original = mark; draft = mark; return
+        }
+        if document.tool == .loupe, let lens = document.marks.last(where: { $0.containsLens(p) }) {
+            document.selected = lens.id; original = lens; draft = lens; setNeedsDisplay(); return
+        }
+        if document.tool == .loupe && !CGRect(origin: .zero, size: size).contains(p) { clearDrag(); return }
         if document.tool == .select {
             let hit = document.marks.last { mark in
+                if mark.loupe != nil { return mark.containsLens(p) }
                 if let guide = GuideGeometry(mark, imageSize: size) { return guide.contains(p, tolerance: 14/scale) }
                 if let arrow = ArrowGeometry(mark, imageSize: size) { return arrow.contains(p, minimumTolerance: 14/scale) }
                 return mark.bounds.insetBy(dx: -6/scale, dy: -6/scale).contains(p)
@@ -296,6 +314,7 @@ final class ImageSurface: UIView, UIGestureRecognizerDelegate {
         } else {
             document.selected = nil
             let tool = document.tool
+            if tool == .loupe { draft = document.makeLoupe(at: p); setNeedsDisplay(); return }
             var mark = Mark(tool: tool, points: [p], color: document.color, width: document.width)
             if tool == .text {
                 mark.fontSize = document.fontSize
@@ -331,8 +350,10 @@ final class ImageSurface: UIView, UIGestureRecognizerDelegate {
             return
         }
         guard var mark = draft else { return }
-        p.x = min(size.width, max(0, p.x))
-        p.y = min(size.height, max(0, p.y))
+        if let lensHandle, let original {
+            draft = original.draggingLensHandle(lensHandle, from: start, to: p, imageSize: size)
+            setNeedsDisplay(); return
+        }
         if let original {
             if let handle, let arrow = ArrowGeometry(original, imageSize: size) {
                 if handle == 1 { mark.bend = arrow.bend(toward: p) }
@@ -347,11 +368,12 @@ final class ImageSurface: UIView, UIGestureRecognizerDelegate {
         } else {
             switch mark.tool {
             case .guide: mark = GuideGeometry.positioned(mark, at: p, imageSize: size)
+            case .loupe: mark.points = [p]
             case .pen: mark.points.append(p)
             case .rectangle, .ellipse, .arrow:
                 if constrainShape && mark.tool != .arrow {
                     let dx = p.x-start.x, dy = p.y-start.y
-                    let side = min(max(abs(dx),abs(dy)), dx >= 0 ? size.width-start.x : start.x, dy >= 0 ? size.height-start.y : start.y)
+                    let side = max(abs(dx), abs(dy))
                     p = CGPoint(x: start.x+(dx >= 0 ? side : -side), y: start.y+(dy >= 0 ? side : -side))
                 }
                 mark.points = [start,p]
@@ -374,15 +396,15 @@ final class ImageSurface: UIView, UIGestureRecognizerDelegate {
         if let start {
             let end = imagePoint(location)
             let distance = hypot(end.x-start.x, end.y-start.y) * scale
-            if let footer, footer.bounds.contains(start) {
-                if distance < 8 && footer.bounds.contains(end) { editNote() }
+            if let band = footer?.bounds.offsetBy(dx: paper.minX, dy: paper.minY), band.contains(start) {
+                if distance < 8 && band.contains(end) { editNote() }
                 return
             }
             if distance > 1 { move(to: location) }
         }
         guard let mark = draft else { return }
         if let original {
-            if mark.points != original.points || mark.bend != original.bend {
+            if mark.points != original.points || mark.bend != original.bend || mark.loupe != original.loupe {
                 document.commit(document.marks.map { $0.id == mark.id ? mark : $0 })
             } else if touch.tapCount > 1 && mark.tool == .text { editText(mark) }
         } else if mark.tool == .text {

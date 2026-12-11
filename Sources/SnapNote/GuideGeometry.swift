@@ -27,6 +27,14 @@ struct GuideGeometry {
         let margin = min(max(6, mark.width / 2 + 3), (imageSize.width - size.width) / 2, (imageSize.height - size.height) / 2)
         let desired = vertical ? CGPoint(x: position + margin, y: margin)
             : CGPoint(x: imageSize.width - size.width - margin, y: position + margin)
+        if position < 0 || position > length {
+            var origin = desired
+            if position > length {
+                if vertical { origin.x = position - size.width - margin }
+                else { origin.y = position - size.height - margin }
+            }
+            return CGRect(origin: origin, size: size)
+        }
         return CGRect(x: min(max(margin, desired.x), imageSize.width - size.width - margin),
                       y: min(max(margin, desired.y), imageSize.height - size.height - margin),
                       width: size.width, height: size.height)
@@ -35,17 +43,18 @@ struct GuideGeometry {
     init?(_ mark: Mark, imageSize: CGSize) {
         guard mark.tool == .guide, let point = mark.points.first, imageSize.width > 0, imageSize.height > 0 else { return nil }
         self.mark = mark; self.imageSize = imageSize
-        position = min(max(0, mark.guideAxis == .vertical ? point.x : point.y), mark.guideAxis == .vertical ? imageSize.width : imageSize.height)
+        position = mark.guideAxis == .vertical ? point.x : point.y
     }
 
     func contains(_ point: CGPoint, tolerance: CGFloat) -> Bool {
         if mark.showsPercentage && labelRect.insetBy(dx: -tolerance, dy: -tolerance).contains(point) { return true }
-        return vertical ? abs(point.x-position) <= tolerance : abs(point.y-position) <= tolerance
+        return CGRect(origin: start, size: CGSize(width: end.x-start.x, height: end.y-start.y))
+            .insetBy(dx: -tolerance, dy: -tolerance).contains(point)
     }
 
     static func positioned(_ mark: Mark, at point: CGPoint, imageSize: CGSize) -> Mark {
         var copy = mark
-        copy.points = [CGPoint(x: min(max(0, point.x), imageSize.width), y: min(max(0, point.y), imageSize.height))]
+        copy.points = [point]
         guard let guide = GuideGeometry(copy, imageSize: imageSize) else { return copy }
         copy.points = [guide.start, guide.end]
         return copy

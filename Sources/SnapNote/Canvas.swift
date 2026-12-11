@@ -18,6 +18,7 @@ final class AnnotationCanvas: NSView, NSTextFieldDelegate {
     var draft: Mark?
     var dragOrigin: CGPoint?
     var moving: Mark?
+    var lensHandle: Mark.LensHandle?
     var bending: Mark?
     var resizing: Mark?
     var endpointIndex: Int?
@@ -41,32 +42,34 @@ final class AnnotationCanvas: NSView, NSTextFieldDelegate {
 
     var imageRect: CGRect {
         guard let size = document.image?.size, size.width > 0, size.height > 0 else { return .zero }
-        let scale = max(0.001, min(bounds.width/size.width, bounds.height/size.height))
-        let fit = CGSize(width: size.width * scale, height: size.height * scale)
-        return CGRect(x: (bounds.width-fit.width)/2, y: (bounds.height-fit.height)/2, width: fit.width, height: fit.height)
+        let paper = document.paperBounds
+        return CGRect(x: bounds.midX - paper.midX * zoom, y: bounds.midY - paper.midY * zoom,
+                      width: size.width * zoom, height: size.height * zoom)
     }
-    var zoom: CGFloat { imageRect.width / max(1, document.image?.size.width ?? 1) }
-    func imagePoint(_ event: NSEvent, clamp: Bool = false) -> CGPoint {
+    var zoom: CGFloat {
+        let work = document.workspace(around: document.paperBounds)
+        return max(0.001, min(bounds.width/max(1,work.width), bounds.height/max(1,work.height)))
+    }
+    func imagePoint(_ event: NSEvent) -> CGPoint {
         let p = convert(event.locationInWindow, from: nil)
-        var x = (p.x-imageRect.minX)/zoom, y = (p.y-imageRect.minY)/zoom
-        if clamp, let size = document.image?.size { x = min(size.width,max(0,x)); y = min(size.height,max(0,y)) }
-        return CGPoint(x: x, y: y)
+        return CGPoint(x: (p.x-imageRect.minX)/zoom, y: (p.y-imageRect.minY)/zoom)
     }
 
     override func draw(_ dirtyRect: NSRect) {
         super.draw(dirtyRect)
         guard let image = document.image, let cg = NSGraphicsContext.current?.cgContext else { return }
         let rect = imageRect
+        var marks = document.marks.filter { $0.id != moving?.id && $0.id != bending?.id && $0.id != resizing?.id && $0.id != editingMark?.id }
+        if let draft { marks.append(draft) }
+        let paper = Renderer.paperBounds(imageSize: image.size, marks: marks)
+        let paperRect = paper.applying(CGAffineTransform(translationX: rect.minX, y: rect.minY).scaledBy(x: zoom, y: zoom))
         NSGraphicsContext.saveGraphicsState()
         let shadow = NSShadow(); shadow.shadowColor = NSColor.black.withAlphaComponent(0.22); shadow.shadowBlurRadius = 16; shadow.shadowOffset = NSSize(width: 0, height: -3); shadow.set()
-        NSColor.white.setFill(); rect.fill()
+        NSColor.white.setFill(); paperRect.fill()
         NSGraphicsContext.restoreGraphicsState()
         cg.saveGState()
         cg.translateBy(x: rect.minX, y: rect.minY); cg.scaleBy(x: zoom, y: zoom)
-        cg.clip(to: CGRect(origin: .zero, size: image.size))
-        image.draw(in: CGRect(origin: .zero, size: image.size), from: .zero, operation: .sourceOver, fraction: 1, respectFlipped: true, hints: nil)
-        for mark in document.marks where mark.id != moving?.id && mark.id != bending?.id && mark.id != resizing?.id && mark.id != editingMark?.id { Renderer.draw(mark, imageSize: image.size) }
-        if let draft { Renderer.draw(draft, imageSize: image.size) }
+        Renderer.drawArtwork(image: image, marks: marks, shadowScaleY: zoom, paperBounds: paper)
         if let selected = document.marks.first(where: { $0.id == document.selected }), moving == nil, editingMark == nil {
             NSColor.controlAccentColor.setStroke()
             let mark = draft ?? selected
@@ -84,14 +87,25 @@ final class AnnotationCanvas: NSView, NSTextFieldDelegate {
                 }
             }
         }
+        (draft ?? document.selectedMark)?.drawLoupeControls(in: cg, scale: zoom)
         cg.restoreGState()
     }
 
     override func mouseDown(with event: NSEvent) {
         finishText()
         window?.makeFirstResponder(self)
-        guard document.image != nil, imageRect.contains(convert(event.locationInWindow, from: nil)) else { return }
+        guard let image = document.image else { return }
         let p = imagePoint(event)
+        if document.tool == .loupe || document.tool == .select {
+            if let mark = document.selectedMark, let handle = mark.lensHandle(at: p, tolerance: 8/zoom) {
+                lensHandle = handle; moving = mark; draft = mark; dragOrigin = p; return
+            }
+            if document.tool == .loupe, let lens = document.marks.last(where: { $0.containsLens(p) }) {
+                document.selected = lens.id; moving = lens; draft = lens; dragOrigin = p
+                needsDisplay = true; return
+            }
+        }
+        if document.tool == .loupe && !CGRect(origin: .zero, size: image.size).contains(p) { return }
         if let selected = document.selectedArrow, let arrow = ArrowGeometry(selected, imageSize: document.image?.size),
            document.tool == .select || document.tool == .arrow {
             for (index, point) in [(0, arrow.start), (selected.points.count-1, arrow.end)] {
@@ -116,6 +130,7 @@ final class AnnotationCanvas: NSView, NSTextFieldDelegate {
         }
         if document.tool == .select {
             let hit = document.marks.last { mark in
+                if mark.loupe != nil { return mark.containsLens(p) }
                 if let size = document.image?.size, let guide = GuideGeometry(mark, imageSize: size) { return guide.contains(p, tolerance: max(8/zoom, mark.width)) }
                 return ArrowGeometry(mark, imageSize: document.image?.size)?.contains(p) ?? mark.bounds.contains(p)
             }
@@ -126,6 +141,7 @@ final class AnnotationCanvas: NSView, NSTextFieldDelegate {
             beginText(Mark(tool: .text, points: [p], color: document.color, width: document.width, fontSize: document.fontSize, textBackground: document.textBackground))
         } else {
             document.selected = nil
+            if document.tool == .loupe { draft = document.makeLoupe(at: p); needsDisplay = true; return }
             draft = Mark(tool: document.tool, points: [p], color: document.color, width: document.width)
             if document.tool == .guide, var mark = draft, let size = document.image?.size {
                 mark.guideAxis = document.guideAxis; mark.showsPercentage = document.guidePercentage
@@ -141,8 +157,10 @@ final class AnnotationCanvas: NSView, NSTextFieldDelegate {
 
     override func mouseDragged(with event: NSEvent) {
         let previous = draft
-        let p = imagePoint(event, clamp: true)
-        if let resizing, let index = endpointIndex {
+        let p = imagePoint(event)
+        if let lensHandle, let moving, let origin = dragOrigin, let size = document.image?.size {
+            draft = moving.draggingLensHandle(lensHandle, from: origin, to: p, imageSize: size)
+        } else if let resizing, let index = endpointIndex {
             let other = resizing.points[index == 0 ? resizing.points.count-1 : 0]
             if hypot(p.x-other.x, p.y-other.y) > 2 { draft?.points[index] = p }
         } else if let bending, let arrow = ArrowGeometry(bending, imageSize: document.image?.size) {
@@ -154,12 +172,13 @@ final class AnnotationCanvas: NSView, NSTextFieldDelegate {
             }
         } else if let mark = draft, mark.tool == .guide, let size = document.image?.size {
             draft = GuideGeometry.positioned(mark, at: p, imageSize: size)
-        } else if draft?.tool == .pen { draft?.points.append(p) }
+        } else if draft?.loupe != nil { draft?.points = [p] }
+        else if draft?.tool == .pen { draft?.points.append(p) }
         else if let first = draft?.points.first {
             var end = p
-            if (draft?.tool == .ellipse || draft?.tool == .rectangle), event.modifierFlags.contains(.shift), let size = document.image?.size {
+            if (draft?.tool == .ellipse || draft?.tool == .rectangle), event.modifierFlags.contains(.shift) {
                 let dx = p.x-first.x, dy = p.y-first.y
-                let side = min(max(abs(dx),abs(dy)), dx >= 0 ? size.width-first.x : first.x, dy >= 0 ? size.height-first.y : first.y)
+                let side = max(abs(dx), abs(dy))
                 end = CGPoint(x: first.x+(dx >= 0 ? side : -side), y: first.y+(dy >= 0 ? side : -side))
             }
             draft?.points = [first, end]
@@ -184,16 +203,16 @@ final class AnnotationCanvas: NSView, NSTextFieldDelegate {
         } else if let bending {
             if mark.bend != bending.bend { document.commit(document.marks.map { $0.id == mark.id ? mark : $0 }) }
         } else if let moving, let origin = dragOrigin {
-            let p = imagePoint(event, clamp: true)
+            let p = imagePoint(event)
             if hypot(p.x-origin.x, p.y-origin.y) > 0.5 && (moving.tool != .guide || mark.points != moving.points) {
                 document.commit(document.marks.map { $0.id == moving.id ? mark : $0 })
             }
-        } else if mark.tool == .guide || mark.tool == .pen || (mark.points.count > 1 && hypot(mark.points.last!.x-mark.points[0].x,mark.points.last!.y-mark.points[0].y) > 2) {
+        } else if mark.tool == .loupe || mark.tool == .guide || mark.tool == .pen || (mark.points.count > 1 && hypot(mark.points.last!.x-mark.points[0].x,mark.points.last!.y-mark.points[0].y) > 2) {
             let isEmptyEllipse = mark.tool == .ellipse && (abs(mark.points.last!.x-mark.points[0].x) < 1 || abs(mark.points.last!.y-mark.points[0].y) < 1)
             if !isEmptyEllipse { document.commit(document.marks + [mark]) }
-            if mark.tool == .arrow || mark.tool == .guide { document.selected = mark.id }
+            if mark.tool == .loupe || mark.tool == .arrow || mark.tool == .guide { document.selected = mark.id }
         }
-        draft = nil; moving = nil; bending = nil; resizing = nil; endpointIndex = nil; dragOrigin = nil; needsDisplay = true
+        lensHandle = nil; draft = nil; moving = nil; bending = nil; resizing = nil; endpointIndex = nil; dragOrigin = nil; needsDisplay = true
     }
 
     func beginText(_ mark: Mark) {
@@ -280,7 +299,7 @@ final class AnnotationCanvas: NSView, NSTextFieldDelegate {
     override func keyDown(with event: NSEvent) {
         switch event.keyCode {
         case 51, 117: document.deleteSelected()
-        case 53: draft = nil; moving = nil; bending = nil; resizing = nil; endpointIndex = nil; document.selected = nil; needsDisplay = true
+        case 53: lensHandle = nil; draft = nil; moving = nil; bending = nil; resizing = nil; endpointIndex = nil; document.selected = nil; needsDisplay = true
         default: super.keyDown(with: event)
         }
     }

@@ -87,7 +87,7 @@ final class ArrowTests: XCTestCase {
         doc.setArrowLabel("Remove"); doc.setArrowBend(-0.25)
         XCTAssertEqual(doc.marks[0].text,"Remove")
         XCTAssertEqual(doc.marks[0].bend,-0.25)
-        doc.undo(); XCTAssertEqual(doc.marks[0].bend,0.25)
+        doc.undo(); XCTAssertEqual(doc.marks[0].bend,0.25,accuracy: 0.001)
         doc.undo(); XCTAssertEqual(doc.marks[0].text,"Too big")
     }
     func testArrowEndpointsAndSizesCanBeEditedAndUndone() throws {
@@ -99,7 +99,7 @@ final class ArrowTests: XCTestCase {
         let window = NSWindow(contentRect: CGRect(x: 0,y: 0,width: 800,height: 600), styleMask: [.titled], backing: .buffered, defer: false)
         window.contentView = canvas
         func event(_ type: NSEvent.EventType, _ x: CGFloat, _ y: CGFloat) -> NSEvent {
-            NSEvent.mouseEvent(with: type, location: CGPoint(x: x,y: 600-y), modifierFlags: [], timestamp: 0, windowNumber: window.windowNumber, context: nil, eventNumber: 1, clickCount: 1, pressure: 1)!
+            NSEvent.mouseEvent(with: type, location: canvas.windowPoint(forImagePoint: CGPoint(x: x, y: y)), modifierFlags: [], timestamp: 0, windowNumber: window.windowNumber, context: nil, eventNumber: 1, clickCount: 1, pressure: 1)!
         }
         canvas.mouseDown(with: event(.leftMouseDown,500,100))
         canvas.mouseDragged(with: event(.leftMouseDragged,650,200))

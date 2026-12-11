@@ -30,7 +30,7 @@ final class GuideTests: XCTestCase {
         let window = NSWindow(contentRect: CGRect(origin: .zero, size: size), styleMask: [.titled], backing: .buffered, defer: false)
         window.contentView = canvas
         func event(_ type: NSEvent.EventType, _ p: CGPoint) -> NSEvent {
-            NSEvent.mouseEvent(with: type, location: CGPoint(x: p.x, y: 600-p.y), modifierFlags: [], timestamp: 0, windowNumber: window.windowNumber, context: nil, eventNumber: 1, clickCount: 1, pressure: 1)!
+            NSEvent.mouseEvent(with: type, location: canvas.windowPoint(forImagePoint: p), modifierFlags: [], timestamp: 0, windowNumber: window.windowNumber, context: nil, eventNumber: 1, clickCount: 1, pressure: 1)!
         }
         func drag(_ start: CGPoint, _ end: CGPoint) {
             canvas.mouseDown(with: event(.leftMouseDown, start))
@@ -51,7 +51,7 @@ final class GuideTests: XCTestCase {
         doc.undo(); XCTAssertEqual(doc.marks[0].guideAxis, .vertical)
         doc.tool = .select
         drag(CGPoint(x: 400, y: 300), CGPoint(x: 1200, y: 300))
-        XCTAssertEqual(try XCTUnwrap(GuideGeometry(doc.marks[0], imageSize: size)).label, "100%")
+        XCTAssertEqual(try XCTUnwrap(GuideGeometry(doc.marks[0], imageSize: size)).label, "150%")
         doc.undo(); doc.undo(); doc.undo(); XCTAssertTrue(doc.marks.isEmpty)
         doc.redo(); XCTAssertEqual(doc.marks.count, 1)
     }

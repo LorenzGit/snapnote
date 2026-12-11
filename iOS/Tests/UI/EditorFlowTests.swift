@@ -15,7 +15,7 @@ final class EditorFlowTests: XCTestCase {
         canvas.coordinate(withNormalizedOffset: CGVector(dx: 0.2, dy: 0.46)).press(forDuration: 0.1,
             thenDragTo: canvas.coordinate(withNormalizedOffset: CGVector(dx: 0.7, dy: 0.55)))
 
-        let labels = ["Move", "Arrow", "Draw", "Box", "Ellipse", "Guide", "Text", "Style", "Crop or extend",
+        let labels = ["Move", "Arrow", "Draw", "Box", "Ellipse", "Guide", "Text", "Loupe", "Style", "Crop or extend",
                       "Add footer note", "Edit text", "Delete annotation", "Undo", "Redo", "Copy image",
                       "Save PNG to Files", "Share PNG", "Done", "Hide toolbar"]
         for orientation in [UIDeviceOrientation.portrait, .landscapeLeft, .landscapeRight] {
@@ -138,6 +138,38 @@ final class EditorFlowTests: XCTestCase {
         return rgba
     }
 
+    func testDrawInBlankSpaceAndUndoWhiteExtension() throws {
+        XCUIDevice.shared.orientation = .portrait
+        let app = XCUIApplication()
+        app.launch()
+        let sample = app.buttons["Try the sample"]
+        if !sample.exists { app.buttons["Open image"].tap() }
+        sample.tap()
+        let canvas = app.descendants(matching: .any)["canvas"].firstMatch
+        XCTAssertTrue(canvas.waitForExistence(timeout: 5))
+        app.buttons["Box"].tap()
+        let before = XCUIScreen.main.screenshot().image
+        let start = canvas.coordinate(withNormalizedOffset: CGVector(dx: 0.18, dy: 0.18))
+        start.press(forDuration: 0.1, thenDragTo: canvas.coordinate(withNormalizedOffset: CGVector(dx: 0.4, dy: 0.3)))
+        XCTAssertEqual(canvas.value as? String, "1 annotations")
+        let after = XCUIScreen.main.screenshot()
+        let capture = XCTAttachment(screenshot: after)
+        capture.name = "Box above the photo"
+        capture.lifetime = .keepAlways
+        add(capture)
+        let screen = app.frame.size
+        let probe = try XCTUnwrap(stride(from: canvas.frame.minY + 50, to: canvas.frame.midY, by: 3).first { y in
+            let point = CGPoint(x: canvas.frame.midX, y: y)
+            let white = pixel(in: after.image, at: point, screen: screen).prefix(3).allSatisfy { $0 == 255 }
+            return white && pixel(in: before, at: point, screen: screen).first != 255
+        })
+        app.buttons["Undo"].tap()
+        XCTAssertEqual(canvas.value as? String, "0 annotations")
+        let point = CGPoint(x: canvas.frame.midX, y: probe)
+        XCTAssertEqual(pixel(in: before, at: point, screen: screen),
+                       pixel(in: XCUIScreen.main.screenshot().image, at: point, screen: screen))
+    }
+
     func testDrawEditCropUndoAndReopen() throws {
         XCUIDevice.shared.orientation = .portrait
         let app = XCUIApplication()
@@ -198,7 +230,7 @@ final class EditorFlowTests: XCTestCase {
         add(capture)
         // The sample has a cream background at its outer edges. Only the note is pure white there.
         let whiteRow = try XCTUnwrap(stride(from: screen.midY, to: screen.maxY - 60, by: 4).first { y in
-            let color = pixel(in: screenshot.image, at: CGPoint(x: screen.maxX - 3, y: y), screen: screen.size)
+            let color = pixel(in: screenshot.image, at: CGPoint(x: screen.maxX * 0.95, y: y), screen: screen.size)
             return color.prefix(3).allSatisfy { $0 == 255 }
         })
         app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: screen.midX, dy: whiteRow + 3)).tap()

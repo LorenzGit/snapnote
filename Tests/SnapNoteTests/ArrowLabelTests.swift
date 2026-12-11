@@ -31,7 +31,7 @@ final class ArrowLabelTests: XCTestCase {
         let window = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 800, height: 600), styleMask: [.titled], backing: .buffered, defer: false)
         window.contentView = canvas
         func event(_ type: NSEvent.EventType, _ p: CGPoint) -> NSEvent {
-            NSEvent.mouseEvent(with: type, location: CGPoint(x: p.x, y: 600-p.y), modifierFlags: [], timestamp: 0, windowNumber: window.windowNumber, context: nil, eventNumber: 1, clickCount: 1, pressure: 1)!
+            NSEvent.mouseEvent(with: type, location: canvas.windowPoint(forImagePoint: p), modifierFlags: [], timestamp: 0, windowNumber: window.windowNumber, context: nil, eventNumber: 1, clickCount: 1, pressure: 1)!
         }
         let original = try XCTUnwrap(ArrowGeometry(mark, imageSize: doc.image?.size)).labelBounds
         canvas.mouseDown(with: event(.leftMouseDown, mark.points[1]))
@@ -51,7 +51,8 @@ final class ArrowLabelTests: XCTestCase {
         canvas.mouseUp(with: event(.leftMouseUp, end))
         XCTAssertNil(doc.marks[0].arrowLabelOffset)
         XCTAssertNil(doc.marks[0].arrowLabelAngle)
-        XCTAssertEqual(doc.marks[0].points[1], end)
+        XCTAssertEqual(doc.marks[0].points[1].x, end.x, accuracy: 0.0001)
+        XCTAssertEqual(doc.marks[0].points[1].y, end.y, accuracy: 0.0001)
         doc.undo(); XCTAssertEqual(doc.marks[0].points, mark.points)
     }
 
@@ -66,7 +67,7 @@ final class ArrowLabelTests: XCTestCase {
             let rect = try XCTUnwrap(ArrowGeometry(moved, imageSize: size)).labelBounds
             XCTAssertLessThanOrEqual(abs(rect.minX-previous.minX), 1.000001)
             XCTAssertEqual(rect.minY, previous.minY)
-            XCTAssertTrue(CGRect(origin: .zero, size: size).contains(rect))
+            XCTAssertTrue(CGRect(origin: CGPoint(x: min(0, 200-CGFloat(step)), y: 0), size: size).contains(rect))
             previous = rect
         }
     }

@@ -65,6 +65,7 @@ struct MobileEditor: View {
         if doc.cropRect != nil { return "Drag edges to crop or extend" }
         if doc.selectedArrow != nil { return "Drag a handle to reshape" }
         switch doc.tool {
+        case .loupe: return "Drag from a detail to place its lens. Drag the lens to move it."
         case .arrow: return "Drag to point"
         case .select: return "Drag a mark · Pinch to zoom"
         case .pen: return "Draw on the image"
@@ -172,7 +173,7 @@ struct MobileEditor: View {
     }
 
     private var tools: [DockItem] {
-        [Tool.select, .arrow, .pen, .rectangle, .ellipse, .guide, .text].map(DockItem.tool)
+        [Tool.select, .arrow, .pen, .rectangle, .ellipse, .guide, .text, .loupe].map(DockItem.tool)
     }
 
     private var actions: [DockItem] {
@@ -189,8 +190,8 @@ struct MobileEditor: View {
         let width = side ? (crop ? 48 : 132) + 6 + outerInset : room
         let gridRows = columns == 2 ? 8 : 7
         let rowHeight = min(48, (room - 2 * endInset - 7) / CGFloat(gridRows))
-        let main: [DockItem] = tools + (side && columns == 3 ? [.crop, .style] : [.crop, .style, .note])
-        let utility: [DockItem] = (side && columns == 3 ? [.note] : []) + actions
+        let main: [DockItem] = tools + (side ? (columns == 3 ? [.crop] : []) : [.crop, .style])
+        let utility: [DockItem] = (columns == 3 ? [.style, .note] : [.crop, .style, .note]) + actions
         return VStack(spacing: 0) {
             if side { Spacer(minLength: 0) }
             if crop {
@@ -204,7 +205,7 @@ struct MobileEditor: View {
                 let first = columns >= 10 ? main : tools
                 dockGrid(first, columns: first.count, height: 46, captions: true, side: false, leading: false)
                 Divider().padding(.horizontal, 9)
-                let items: [DockItem] = (columns < 10 ? [.crop, .style, .note] : []) + actions + [.retract]
+                let items: [DockItem] = (columns < 10 ? [.crop, .style, .note] : [.note]) + actions + [.retract]
                 let rows = (items.count + columns - 1) / columns
                 dockGrid(items, columns: (items.count + rows - 1) / rows, height: 44, captions: false,
                          side: false, leading: false)
@@ -325,7 +326,7 @@ struct MobileEditor: View {
             defer { exporting = false }
             do {
                 let png = try await Task.detached(priority: .userInitiated) {
-                    let image = try Renderer.render(image: source, marks: marks, rect: CGRect(origin: .zero, size: source.size),
+                    let image = try Renderer.render(image: source, marks: marks,
                                                     scale: scale, note: note)
                     guard let data = image.pngData() else { throw Renderer.ExportError.encoding }
                     return data

@@ -12,6 +12,7 @@
 		1460FEFA5A0810CEFA89EA09 /* GraphicsTypes.swift in Sources */ = {isa = PBXBuildFile; fileRef = 30B6F87026D5A35D9C6103CD /* GraphicsTypes.swift */; };
 		15AEB7FDFE90EAAA50EF13ED /* Renderer.swift in Sources */ = {isa = PBXBuildFile; fileRef = FBE299A93FAE9A5E3DD30365 /* Renderer.swift */; };
 		17D571B304F39BE9F880961E /* EditorFlowTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = ABDCC51B56FD9557D0A3274F /* EditorFlowTests.swift */; };
+		1943F1EC7C6BC4F3E2770D2D /* Loupe.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8BE019CB2D578492E8E5E8A8 /* Loupe.swift */; };
 		1A7BEF02B0C8C2B04AD9A011 /* EditorPanels.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7542CEDBB1133FCE35633F25 /* EditorPanels.swift */; };
 		215491FC686494D78C7EA4DD /* GraphicsTypes.swift in Sources */ = {isa = PBXBuildFile; fileRef = 30B6F87026D5A35D9C6103CD /* GraphicsTypes.swift */; };
 		21E0C22ED5244E139432140B /* SnapNoteApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 802BE561CE77CA81C2F2E10B /* SnapNoteApp.swift */; };
@@ -29,6 +30,7 @@
 		6151F7DE80B8BCE2F33D0589 /* ShareViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 06785552ABE5DC96CA9F8C76 /* ShareViewController.swift */; };
 		63FCDC585450C5913A6E768A /* ArrowGeometry.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7FEE6F10A4F616984B723EEF /* ArrowGeometry.swift */; };
 		6C806C3B3C8ED66F8FA2CFF0 /* MobileEditor.swift in Sources */ = {isa = PBXBuildFile; fileRef = A8F644F67A2F0DF042A85C2A /* MobileEditor.swift */; };
+		6D3B9ABD353121185A2B773D /* Loupe.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8BE019CB2D578492E8E5E8A8 /* Loupe.swift */; };
 		756BBF5752025781447CFE32 /* ActionIcon@3x.png in Resources */ = {isa = PBXBuildFile; fileRef = DF77B14C6EB40005D36F8B95 /* ActionIcon@3x.png */; };
 		7D82A01760719712934BF370 /* ArrowGeometry.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7FEE6F10A4F616984B723EEF /* ArrowGeometry.swift */; };
 		7F3999AAEE7BC73FF29879DA /* TouchCanvas.swift in Sources */ = {isa = PBXBuildFile; fileRef = 92F9229828E06397225F86CF /* TouchCanvas.swift */; };
@@ -38,6 +40,7 @@
 		9A50B02656B565B1A5B84F5F /* MobileImage.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4F40E91ECB6D9261464EEACC /* MobileImage.swift */; };
 		A45A140CC0584A743A669C6D /* ShareViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 06785552ABE5DC96CA9F8C76 /* ShareViewController.swift */; };
 		AD211459EE8C609ECF4C4476 /* GuideGeometry.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0AFBC64EF64B781EE0F53736 /* GuideGeometry.swift */; };
+		AE9AE3FE99C7531D45E63DF8 /* Loupe.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8BE019CB2D578492E8E5E8A8 /* Loupe.swift */; };
 		B131460F238908AD35EC5AAE /* GuideGeometry.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0AFBC64EF64B781EE0F53736 /* GuideGeometry.swift */; };
 		B2D2F36AAF8A4A97BBBBD02E /* Document.swift in Sources */ = {isa = PBXBuildFile; fileRef = E3EF2E50C7F0CE4BFDE438F3 /* Document.swift */; };
 		D21C9605C1C80ECC371F7A67 /* SnapNoteAction.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = F4A5FF8E05098223BA0D5456 /* SnapNoteAction.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
@@ -110,6 +113,7 @@
 		8081A30EA47218319712BA05 /* SnapNoteTests.xctest */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.cfbundle; path = SnapNoteTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		80D6FB5B5A89651565C682BB /* MobileImageTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MobileImageTests.swift; sourceTree = "<group>"; };
 		83D21575E79B8964A9278D99 /* SnapNote.app */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.application; path = SnapNote.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		8BE019CB2D578492E8E5E8A8 /* Loupe.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Loupe.swift; sourceTree = "<group>"; };
 		92F9229828E06397225F86CF /* TouchCanvas.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TouchCanvas.swift; sourceTree = "<group>"; };
 		A8F644F67A2F0DF042A85C2A /* MobileEditor.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MobileEditor.swift; sourceTree = "<group>"; };
 		ABDCC51B56FD9557D0A3274F /* EditorFlowTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EditorFlowTests.swift; sourceTree = "<group>"; };
@@ -227,6 +231,7 @@
 				E3EF2E50C7F0CE4BFDE438F3 /* Document.swift */,
 				30B6F87026D5A35D9C6103CD /* GraphicsTypes.swift */,
 				0AFBC64EF64B781EE0F53736 /* GuideGeometry.swift */,
+				8BE019CB2D578492E8E5E8A8 /* Loupe.swift */,
 				FBE299A93FAE9A5E3DD30365 /* Renderer.swift */,
 			);
 			path = SnapNote;
@@ -419,6 +424,7 @@
 				F8F80385CD39669C9A278080 /* EditorPanels.swift in Sources */,
 				215491FC686494D78C7EA4DD /* GraphicsTypes.swift in Sources */,
 				9863D43F745F5ECE086DB898 /* GuideGeometry.swift in Sources */,
+				1943F1EC7C6BC4F3E2770D2D /* Loupe.swift in Sources */,
 				5B8984EB7271BFBEAD207EA9 /* MobileEditor.swift in Sources */,
 				3166673371CB9079FEAE2105 /* MobileImage.swift in Sources */,
 				3E6676146642957395473F7F /* Renderer.swift in Sources */,
@@ -437,6 +443,7 @@
 				1A7BEF02B0C8C2B04AD9A011 /* EditorPanels.swift in Sources */,
 				55E838B18C9B8DAE1005F220 /* GraphicsTypes.swift in Sources */,
 				AD211459EE8C609ECF4C4476 /* GuideGeometry.swift in Sources */,
+				6D3B9ABD353121185A2B773D /* Loupe.swift in Sources */,
 				3790960B7248E28F99A95FAD /* MobileEditor.swift in Sources */,
 				9A50B02656B565B1A5B84F5F /* MobileImage.swift in Sources */,
 				92825F6DDCA852F87C6586E9 /* Renderer.swift in Sources */,
@@ -455,6 +462,7 @@
 				05C54C3970DF3EC6675E3E3F /* EditorPanels.swift in Sources */,
 				1460FEFA5A0810CEFA89EA09 /* GraphicsTypes.swift in Sources */,
 				B131460F238908AD35EC5AAE /* GuideGeometry.swift in Sources */,
+				AE9AE3FE99C7531D45E63DF8 /* Loupe.swift in Sources */,
 				6C806C3B3C8ED66F8FA2CFF0 /* MobileEditor.swift in Sources */,
 				ECA0B5D148D37401AE5F62AD /* MobileImage.swift in Sources */,
 				15AEB7FDFE90EAAA50EF13ED /* Renderer.swift in Sources */,
