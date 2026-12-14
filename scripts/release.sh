@@ -24,6 +24,7 @@ mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
 lipo -create "$stage/SnapNote-arm64" "$stage/SnapNote-x86_64" -output "$app/Contents/MacOS/SnapNote"
 strip -S "$app/Contents/MacOS/SnapNote"
 cp Info.plist "$app/Contents/Info.plist"
+bash scripts/package-icon.sh "$app"
 cp LICENSE "$app/Contents/Resources/LICENSE"
 # Explicitly unsigned distribution: never use the maintainer's development cert.
 codesign --force --sign - --identifier local.snapnote.app "$app"

@@ -81,6 +81,8 @@ The explicit unsigned mode creates an ad-hoc-signed universal app and ZIP under 
 
 For stable local signing, configure the ignored files described in `scripts/signing.conf.example`, then run `bash scripts/build.sh`. That path requires your chosen certificate, refuses identity fallback, and updates `build/SnapNote.app` only after verification. Keep that app's identity and location consistent between local builds.
 
+Save your work and quit SnapNote with ⌘Q before rebuilding locally. The build refuses to replace a running app because macOS can lose track of its capture permission when the old executable disappears.
+
 ## Mac limits
 
 - One image at a time. Opening or capturing another replaces the current edit.

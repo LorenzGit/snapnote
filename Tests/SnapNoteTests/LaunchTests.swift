@@ -6,6 +6,16 @@ import XCTest
 final class LaunchTests: XCTestCase {
     override class func setUp() { super.setUp(); _ = NSApplication.shared }
 
+    func testCaptureFailureDistinguishesUpdateFromDenialAndCancellation() throws {
+        let failure = try XCTUnwrap(AppDelegate.captureFailure("could not create image from rect"))
+        XCTAssertTrue(failure.contains("⌘Q"))
+        XCTAssertFalse(failure.contains("System Settings"))
+        let denied = try XCTUnwrap(AppDelegate.captureFailure("Permission denied"))
+        XCTAssertTrue(denied.contains("Screen & System Audio Recording"))
+        XCTAssertNil(AppDelegate.captureFailure(""))
+        XCTAssertNil(AppDelegate.captureFailure("User cancelled"))
+    }
+
     private func launchEvent(reason: AEKeyword? = nil, id: AEEventID = kAEOpenApplication) -> NSAppleEventDescriptor {
         let event = NSAppleEventDescriptor(eventClass: kCoreEventClass, eventID: id, targetDescriptor: nil, returnID: AEReturnID(kAutoGenerateReturnID), transactionID: AETransactionID(kAnyTransactionID))
         if let reason { event.setParam(NSAppleEventDescriptor(enumCode: reason), forKeyword: keyAEPropData) }

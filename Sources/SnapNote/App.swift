@@ -90,6 +90,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         if status != noErr { showError("⌘⇧2 is already used by another app. Free that shortcut to capture from anywhere.") }
     }
 
+    static func captureFailure(_ diagnostic: String) -> String? {
+        if diagnostic.localizedCaseInsensitiveContains("denied") {
+            return "Screen capture was denied. Check SnapNote in System Settings → Privacy & Security → Screen & System Audio Recording."
+        }
+        // screencapture can report this even after the permission check passed.
+        if diagnostic.localizedCaseInsensitiveContains("could not") {
+            return "macOS couldn’t capture the selection. Try again. If SnapNote was updated, save your work, quit with ⌘Q and reopen the app."
+        }
+        return nil
+    }
+
     func capture() {
         guard !document.capturing else { return }
         finishText()
@@ -122,13 +133,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
                 self.captureProcess = nil; self.document.capturing = false
                 if let image = NSImage(contentsOf: url) {
                     self.document.load(image); self.showEditor()
+                } else if let failure = Self.captureFailure(String(decoding: errorData, as: UTF8.self)) {
+                    self.document.status = "Capture failed"
+                    self.showError(failure)
                 } else {
                     self.document.status = "Capture cancelled · Your last image is still here"
                     if wasVisible { self.showEditor() }
-                    let message = String(data: errorData, encoding: .utf8) ?? ""
-                    if message.localizedCaseInsensitiveContains("could not") || message.localizedCaseInsensitiveContains("denied") {
-                        self.showError("Screen capture failed. Check SnapNote's screen recording permission in System Settings.")
-                    }
                 }
             }
         }
