@@ -1,6 +1,34 @@
 import XCTest
 
 final class EditorFlowTests: XCTestCase {
+    #if targetEnvironment(simulator)
+    // Exercise the real Photos write only on a simulator, never in a personal library.
+    func testSaveToPhotosKeepsEditableDraft() throws {
+        XCUIDevice.shared.orientation = .portrait
+        let app = XCUIApplication()
+        app.launch()
+        let sample = app.buttons["Try the sample"]
+        if !sample.exists { app.buttons["Open image"].tap() }
+        sample.tap()
+        let canvas = app.descendants(matching: .any)["canvas"].firstMatch
+        XCTAssertTrue(canvas.waitForExistence(timeout: 5))
+        app.buttons["Arrow"].tap()
+        canvas.coordinate(withNormalizedOffset: CGVector(dx: 0.2, dy: 0.45)).press(forDuration: 0.1,
+            thenDragTo: canvas.coordinate(withNormalizedOffset: CGVector(dx: 0.75, dy: 0.55)))
+        XCTAssertEqual(canvas.value as? String, "1 annotations")
+        app.buttons["Save to Photos"].tap()
+
+        let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
+        let permission = springboard.alerts.containing(.staticText, identifier: "SnapNote saves a copy of your annotated image to Photos.").firstMatch
+        if permission.waitForExistence(timeout: 2) { permission.buttons["Allow"].tap() }
+        let draft = app.buttons.matching(identifier: "draft").firstMatch
+        XCTAssertTrue(draft.waitForExistence(timeout: 8))
+        draft.tap()
+        XCTAssertTrue(canvas.waitForExistence(timeout: 5))
+        XCTAssertEqual(canvas.value as? String, "1 annotations")
+    }
+    #endif
+
     func testToolbarRotatesAndRetractsAroundCanvas() throws {
         XCUIDevice.shared.orientation = .portrait
         defer { XCUIDevice.shared.orientation = .portrait }
@@ -17,7 +45,7 @@ final class EditorFlowTests: XCTestCase {
 
         let labels = ["Move", "Arrow", "Draw", "Box", "Ellipse", "Guide", "Text", "Loupe", "Style", "Crop or extend",
                       "Add footer note", "Edit text", "Delete annotation", "Undo", "Redo", "Copy image",
-                      "Save PNG to Files", "Share PNG", "Done", "Hide toolbar"]
+                      "Save PNG to Files", "Share PNG", "Save to Photos", "Hide toolbar"]
         for orientation in [UIDeviceOrientation.portrait, .landscapeLeft, .landscapeRight] {
             XCUIDevice.shared.orientation = orientation
             // Orientation notifications arrive before UIKit finishes rotating the window.
@@ -119,7 +147,7 @@ final class EditorFlowTests: XCTestCase {
             capture.name = "Zoomed display edge \(orientation.rawValue)"
             capture.lifetime = .keepAlways
             add(capture)
-            XCTAssertTrue(app.buttons["Done"].isHittable)
+            XCTAssertTrue(app.buttons["Save to Photos"].isHittable)
             XCTAssertEqual(canvas.value as? String, "0 annotations")
             app.terminate()
         }
@@ -208,7 +236,8 @@ final class EditorFlowTests: XCTestCase {
         app.buttons["Redo"].tap()
         XCTAssertEqual(canvas.value as? String, "0 annotations")
         app.buttons["Undo"].tap()
-        app.buttons["Done"].tap()
+        app.buttons["Save to Photos"].press(forDuration: 0.8)
+        app.buttons["Save Draft and Close"].tap()
         let draft = app.buttons.matching(identifier: "draft").firstMatch
         XCTAssertTrue(draft.waitForExistence(timeout: 5))
         draft.tap()
@@ -238,7 +267,8 @@ final class EditorFlowTests: XCTestCase {
         app.buttons["Cancel"].tap()
         app.buttons["Show toolbar"].tap()
         app.buttons["Copy image"].tap()
-        app.buttons["Done"].tap()
+        app.buttons["Save to Photos"].press(forDuration: 0.8)
+        app.buttons["Save Draft and Close"].tap()
         app.buttons["Open image"].tap()
         app.buttons["Paste image"].tap()
         XCTAssertTrue(canvas.waitForExistence(timeout: 5))

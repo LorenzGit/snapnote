@@ -83,7 +83,7 @@ struct ImageFooter {
 extension Renderer {
     private enum Failure: LocalizedError {
         case lowMemory
-        var errorDescription: String? { "There isn’t enough memory for this full-resolution image. Save the draft with Done and try again in SnapNote." }
+        var errorDescription: String? { "There isn’t enough memory for this full-resolution image. Touch and hold the blue checkmark to save a draft, then try again in SnapNote." }
     }
 
     static func render(image: UIImage, marks: [Mark], rect requestedRect: CGRect? = nil, scale: CGFloat, note: String = "", raster: UIImage? = nil) throws -> UIImage {

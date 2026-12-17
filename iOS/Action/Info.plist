@@ -11,6 +11,7 @@
 <key>CFBundleIcons</key><dict><key>CFBundlePrimaryIcon</key><dict>
 <key>CFBundleIconFiles</key><array><string>ActionIcon</string></array>
 </dict></dict>
+<key>NSPhotoLibraryAddUsageDescription</key><string>SnapNote saves a copy of your annotated image to Photos.</string>
 <key>NSExtension</key><dict>
 <key>NSExtensionPointIdentifier</key><string>com.apple.ui-services</string>
 <key>NSExtensionPrincipalClass</key><string>$(PRODUCT_MODULE_NAME).ShareViewController</string>

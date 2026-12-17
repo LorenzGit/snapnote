@@ -13,7 +13,8 @@ Open a photo or screenshot, tap **Share**, then **Edit in SnapNote** in the acti
 - Use **Loupe** to magnify a detail. Drag from the source to place the lens, then drag the lens to move it. The round handle resizes it. When the lens is away from its source, drag the dashed source area to sample another detail. Choose **Style** on iOS or **Loupe settings** on Mac for a circle or rectangle and 1.5× to 6× magnification.
 - Draw or move any annotation past a photo edge to extend that side with white space. The PNG includes the extended canvas. On iPhone or iPad, pinch inward for more drawing room.
 - Use **Note** to add a white footer beneath the image. Tap the footer to edit it, or clear its text to remove it. Use **Crop** to crop or extend and **Delete** to remove the selected mark. Applying a crop merges marks into the image. Undo restores them during that editing session.
-- Tap **Done** to save an editable draft on this device. Use **Copy** or **Save** to copy the result or save a full-resolution PNG to Files. The standalone app can also share the PNG to another app.
+- Tap the **blue checkmark** to save a full-resolution PNG to Photos and keep an editable draft in SnapNote. The original image stays unchanged. To save only the draft, touch and hold the checkmark and choose **Save Draft and Close**.
+- Use **Copy** to copy the result or the **folder** button to save a PNG to Files. The standalone app can also share the PNG to another app.
 
 The iOS version builds from source for iOS 17 or later. Open [the iOS project](iOS/SnapNote.xcodeproj), choose the **SnapNote** scheme and an iPhone or iPad simulator, and run. For a device build, select a development team for the app and both extensions and provision their shared App Group (`group.local.snapnote.ios`). The Mac download below is a separate build.
 

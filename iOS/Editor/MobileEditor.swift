@@ -1,3 +1,4 @@
+import Photos
 import SwiftUI
 import UniformTypeIdentifiers
 
@@ -50,7 +51,8 @@ struct MobileEditor: View {
     @State private var savingFile = false
     @State private var exportURL: URL?
     @State private var error: String?
-    @State private var exporting = false
+    @State private var photoError: String?
+    @State private var exporting: Export?
     @State private var copied = false
     @State private var dirty = false
 
@@ -122,9 +124,12 @@ struct MobileEditor: View {
             }
             .ignoresSafeArea(.container)
         }
-        .disabled(exporting)
+        .disabled(exporting != nil)
         .overlay {
-            if exporting { ProgressView("Preparing PNG…").padding().background(.regularMaterial, in: RoundedRectangle(cornerRadius: 12)) }
+            if let exporting {
+                ProgressView(exporting == .photos ? "Saving to Photos…" : "Preparing PNG…")
+                    .padding().background(.regularMaterial, in: RoundedRectangle(cornerRadius: 12))
+            }
         }
         .buttonStyle(.plain)
         .background(Color(uiColor: .systemBackground))
@@ -154,8 +159,14 @@ struct MobileEditor: View {
         .onReceive(doc.$blurb.dropFirst()) { _ in dirty = true }
         .onReceive(doc.$image.dropFirst()) { _ in dirty = true }
         .onChange(of: phase) { _, phase in if phase == .background && dirty { _ = save() } }
-        .interactiveDismissDisabled(dirty || doc.cropRect != nil)
+        .interactiveDismissDisabled(dirty || doc.cropRect != nil || exporting != nil)
         .alert("SnapNote", isPresented: Binding(get: { error != nil }, set: { if !$0 { error = nil } })) { Button("OK") {} } message: { Text(error ?? "") }
+        .alert("Couldn’t Save to Photos", isPresented: Binding(get: { photoError != nil }, set: { if !$0 { photoError = nil } })) {
+            Button("Keep Editing", role: .cancel) {}
+            Button("Close", action: finish)
+        } message: {
+            Text("Your draft is saved. " + (photoError ?? ""))
+        }
     }
 
     private var canvasColor: Color {
@@ -260,7 +271,13 @@ struct MobileEditor: View {
         case .copy: command(copied ? "Copied" : "Copy", copied ? "checkmark" : "doc.on.doc", captions: captions, label: "Copy image") { export(.copy) }
         case .save: command("Save", "folder", captions: captions, label: "Save PNG to Files") { export(.files) }
         case .share: command("Share", "square.and.arrow.up", captions: captions, label: "Share PNG") { export(.share) }
-        case .done: command("Done", "checkmark.circle.fill", captions: captions, prominent: true) { if save() { finish() } }
+        case .done:
+            command("Photos", "checkmark.circle.fill", captions: captions, label: "Save to Photos", prominent: true) {
+                export(.photos)
+            }
+            .contextMenu {
+                Button("Save Draft and Close", systemImage: "tray.and.arrow.down") { if save() { finish() } }
+            }
         case .retract: retractButton(side: side, leading: leading)
         case .cancelCrop: command("Cancel", "xmark", captions: true) { doc.cropRect = nil }
         case .resetCrop: command("Reset", "arrow.counterclockwise", captions: true) { doc.beginCrop() }
@@ -317,26 +334,42 @@ struct MobileEditor: View {
         do { try session.save(); dirty = false; return true }
         catch { self.error = error.localizedDescription; return false }
     }
-    private enum Export { case share, files, copy }
+    private enum Export { case share, files, copy, photos }
     private func export(_ target: Export) {
-        guard let source = doc.image else { return }
+        guard exporting == nil, let source = doc.image else { return }
+        if target == .photos && !save() { return }
         let marks = doc.marks, scale = doc.pixelScale, note = doc.blurb
-        exporting = true
+        exporting = target
         Task {
-            defer { exporting = false }
+            defer { exporting = nil }
             do {
+                if target == .photos {
+                    let status = await PHPhotoLibrary.requestAuthorization(for: .addOnly)
+                    guard status == .authorized || status == .limited else {
+                        photoError = "Allow SnapNote to add photos in Settings, or use the folder button to save to Files."
+                        return
+                    }
+                }
                 let png = try await Task.detached(priority: .userInitiated) {
                     let image = try Renderer.render(image: source, marks: marks,
                                                     scale: scale, note: note)
                     guard let data = image.pngData() else { throw Renderer.ExportError.encoding }
                     return data
                 }.value
-                try deliver(png, to: target)
-            } catch { self.error = error.localizedDescription }
+                try await deliver(png, to: target)
+            } catch {
+                if target == .photos { photoError = error.localizedDescription }
+                else { self.error = error.localizedDescription }
+            }
         }
     }
-    private func deliver(_ png: Data, to target: Export) throws {
+    private func deliver(_ png: Data, to target: Export) async throws {
         switch target {
+        case .photos:
+            try await PHPhotoLibrary.shared().performChanges {
+                PHAssetCreationRequest.forAsset().addResource(with: .photo, data: png, options: nil)
+            }
+            finish()
         case .files: file = PNGFile(data: png); savingFile = true
         case .copy:
             UIPasteboard.general.setData(png, forPasteboardType: UTType.png.identifier)
