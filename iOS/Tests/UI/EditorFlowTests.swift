@@ -2,6 +2,30 @@ import XCTest
 
 final class EditorFlowTests: XCTestCase {
     #if targetEnvironment(simulator)
+    func testCloseFromShareAction() throws {
+        XCUIDevice.shared.orientation = .portrait
+        let app = XCUIApplication()
+        app.launch()
+        let sample = app.buttons["Try the sample"]
+        if !sample.exists { app.buttons["Open image"].tap() }
+        sample.tap()
+        app.buttons["Share PNG"].tap()
+        let action = app.descendants(matching: .any)["Edit in SnapNote"].firstMatch
+        XCTAssertTrue(action.waitForExistence(timeout: 8))
+        if !action.isHittable { app.swipeUp() }
+        action.tap()
+        let close = app.buttons["closeSharedEditor"]
+        XCTAssertTrue(close.waitForExistence(timeout: 8))
+        XCTAssertTrue(app.descendants(matching: .any)["canvas"].firstMatch.waitForExistence(timeout: 8))
+        let screenshot = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+        screenshot.name = "Edit in SnapNote"
+        screenshot.lifetime = .keepAlways
+        add(screenshot)
+        close.tap()
+        XCTAssertTrue(app.buttons["Share PNG"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["Share PNG"].isHittable)
+    }
+
     // Exercise the real Photos write only on a simulator, never in a personal library.
     func testSaveToPhotosKeepsEditableDraft() throws {
         XCUIDevice.shared.orientation = .portrait
@@ -29,6 +53,45 @@ final class EditorFlowTests: XCTestCase {
     }
     #endif
 
+    func testCloseProtectsUnsavedChanges() throws {
+        XCUIDevice.shared.orientation = .portrait
+        let app = XCUIApplication()
+        app.launch()
+        let sample = app.buttons["Try the sample"]
+        if !sample.exists { app.buttons["Open image"].tap() }
+        sample.tap()
+        let canvas = app.descendants(matching: .any)["canvas"].firstMatch
+        XCTAssertTrue(canvas.waitForExistence(timeout: 5))
+        let close = app.buttons["Close"]
+        close.tap()
+        XCTAssertTrue(app.buttons["Open image"].waitForExistence(timeout: 5))
+        if !sample.exists { app.buttons["Open image"].tap() }
+        sample.tap()
+        app.buttons["Arrow"].tap()
+        func draw() {
+            canvas.coordinate(withNormalizedOffset: CGVector(dx: 0.2, dy: 0.45)).press(forDuration: 0.1,
+                thenDragTo: canvas.coordinate(withNormalizedOffset: CGVector(dx: 0.75, dy: 0.55)))
+        }
+        draw()
+        close.tap()
+        app.buttons["Keep Editing"].tap()
+        XCTAssertEqual(canvas.value as? String, "1 annotations")
+        close.tap()
+        app.buttons["Save Draft and Close"].tap()
+        let draft = app.buttons.matching(identifier: "draft").firstMatch
+        XCTAssertTrue(draft.waitForExistence(timeout: 5))
+        draft.tap()
+        XCTAssertEqual(canvas.value as? String, "1 annotations")
+        app.buttons["Arrow"].tap()
+        draw()
+        XCTAssertEqual(canvas.value as? String, "2 annotations")
+        close.tap()
+        app.buttons["Discard Changes"].tap()
+        XCTAssertTrue(draft.waitForExistence(timeout: 5))
+        draft.tap()
+        XCTAssertEqual(canvas.value as? String, "1 annotations")
+    }
+
     func testToolbarRotatesAndRetractsAroundCanvas() throws {
         XCUIDevice.shared.orientation = .portrait
         defer { XCUIDevice.shared.orientation = .portrait }
@@ -45,7 +108,7 @@ final class EditorFlowTests: XCTestCase {
 
         let labels = ["Move", "Arrow", "Draw", "Box", "Ellipse", "Guide", "Text", "Loupe", "Style", "Crop or extend",
                       "Add footer note", "Edit text", "Delete annotation", "Undo", "Redo", "Copy image",
-                      "Save PNG to Files", "Share PNG", "Save to Photos", "Hide toolbar"]
+                      "Save PNG to Files", "Share PNG", "Save to Photos", "Close", "Hide toolbar"]
         for orientation in [UIDeviceOrientation.portrait, .landscapeLeft, .landscapeRight] {
             XCUIDevice.shared.orientation = orientation
             // Orientation notifications arrive before UIKit finishes rotating the window.

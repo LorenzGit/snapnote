@@ -5,6 +5,35 @@ import UniformTypeIdentifiers
 @testable import SnapNote
 
 final class MobileImageTests: XCTestCase {
+    func testSharedImagePreviewAndOriginalDraft() throws {
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1
+        let bounds = CGRect(x: 0, y: 0, width: 2800, height: 1400)
+        let raw = UIGraphicsImageRenderer(size: bounds.size, format: format).image { context in
+            UIColor.red.setFill()
+            context.fill(bounds)
+        }
+        let bytes = try XCTUnwrap(raw.pngData())
+        for input in [try MobileImage(data: bytes), try MobileImage(image: raw)] {
+            let draft = DraftSession()
+            XCTAssertNil(draft.document.image)
+            draft.open(input)
+            let image = try XCTUnwrap(draft.document.image)
+            XCTAssertEqual(image.cgImage?.width, 2800)
+            XCTAssertEqual(image.size.width, 1000, accuracy: 0.01)
+            let preview = try XCTUnwrap(draft.displayImage(for: image).cgImage)
+            XCTAssertLessThanOrEqual(preview.width, 2048)
+            XCTAssertEqual(preview.width, 2 * preview.height)
+            try draft.save()
+            let folder = try XCTUnwrap(draft.folder)
+            defer { try? FileManager.default.removeItem(at: folder) }
+            let reopened = try DraftSession(folder: folder)
+            XCTAssertEqual(reopened.document.image?.cgImage?.width, 2800)
+            XCTAssertEqual(reopened.document.pixelScale, draft.document.pixelScale)
+        }
+        XCTAssertThrowsError(try MobileImage(data: Data()))
+    }
+
     func testShadowFallsBelowTheShapeAtEachExportScale() throws {
         let size = CGSize(width: 100, height: 80)
         let bounds = CGRect(origin: .zero, size: size)

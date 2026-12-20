@@ -2,66 +2,92 @@ import SwiftUI
 import UniformTypeIdentifiers
 
 final class ShareViewController: UIViewController {
-    private var hosted: UIViewController?
+    private lazy var draft = DraftSession()
+    private var request: Progress?
+    private var finished = false
 
     override func viewDidLoad() {
         super.viewDidLoad()
         preferredContentSize = CGSize(width: 720, height: 760)
         view.backgroundColor = .systemBackground
-        show(ProgressView("Opening image…"))
         let items = extensionContext?.inputItems as? [NSExtensionItem] ?? []
         guard let provider = items.flatMap({ $0.attachments ?? [] }).first(where: {
             $0.hasItemConformingToTypeIdentifier(UTType.image.identifier)
         }) else { fail(MobileImage.Failure.unreadable); return }
 
-        provider.loadFileRepresentation(forTypeIdentifier: UTType.image.identifier) { [weak self] url, _ in
+        let type = provider.registeredContentTypes.first { $0.conforms(to: .image) } ?? .image
+        request = provider.loadFileRepresentation(forTypeIdentifier: type.identifier) { [weak self] url, _ in
             // The provider owns this URL only for the duration of its callback.
             if let url, let data = try? Data(contentsOf: url, options: .mappedIfSafe) {
-                DispatchQueue.main.async { self?.open(data) }
+                self?.prepare { try MobileImage(data: data) }
             } else {
-                provider.loadDataRepresentation(forTypeIdentifier: UTType.image.identifier) { data, error in
-                    if let data {
-                        DispatchQueue.main.async { self?.open(data) }
-                    } else if provider.canLoadObject(ofClass: UIImage.self) {
-                        provider.loadObject(ofClass: UIImage.self) { object, imageError in
-                            let bytes = (object as? UIImage)?.pngData()
-                            DispatchQueue.main.async {
-                                if let bytes { self?.open(bytes) }
-                                else { self?.fail(imageError ?? MobileImage.Failure.unreadable) }
-                            }
-                        }
-                    } else {
-                        DispatchQueue.main.async { self?.fail(error ?? MobileImage.Failure.unreadable) }
-                    }
-                }
+                DispatchQueue.main.async { self?.loadData(from: provider) }
             }
         }
+
+        show(MobileEditor(session: draft, inExtension: true) { [weak self] in self?.close() })
     }
 
-    private func open(_ data: Data) {
-        do {
-            let draft = try DraftSession(data: data)
-            show(MobileEditor(session: draft, inExtension: true) { [weak self] in
-                self?.extensionContext?.completeRequest(returningItems: nil)
-            })
-        } catch { fail(error) }
-    }
-    private func fail(_ error: Error) {
-        show(VStack(spacing: 16) {
-            Text(error.localizedDescription).multilineTextAlignment(.center)
-            Button("Close") { [weak self] in self?.extensionContext?.cancelRequest(withError: error) }
-        }.padding())
-    }
     private func show<V: View>(_ content: V) {
-        hosted?.willMove(toParent: nil)
-        hosted?.view.removeFromSuperview()
-        hosted?.removeFromParent()
+        if let previous = children.first {
+            previous.willMove(toParent: nil)
+            previous.view.removeFromSuperview()
+            previous.removeFromParent()
+        }
         let host = UIHostingController(rootView: content)
         addChild(host)
         host.view.frame = view.bounds
         host.view.autoresizingMask = [.flexibleWidth, .flexibleHeight]
         view.addSubview(host.view)
         host.didMove(toParent: self)
-        hosted = host
+    }
+
+    private func loadData(from provider: NSItemProvider) {
+        guard !finished else { return }
+        request = provider.loadDataRepresentation(forTypeIdentifier: UTType.image.identifier) { [weak self] data, error in
+            if let data {
+                self?.prepare { try MobileImage(data: data) }
+            } else {
+                DispatchQueue.main.async {
+                    guard let self, !self.finished else { return }
+                    guard provider.canLoadObject(ofClass: UIImage.self) else {
+                        self.fail(error ?? MobileImage.Failure.unreadable)
+                        return
+                    }
+                    self.request = provider.loadObject(ofClass: UIImage.self) { [weak self] object, imageError in
+                        self?.prepare {
+                            guard let image = object as? UIImage else { throw imageError ?? MobileImage.Failure.unreadable }
+                            return try MobileImage(image: image)
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    private nonisolated func prepare(load: @escaping () throws -> MobileImage) {
+        DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+            let result = Result(catching: load)
+            DispatchQueue.main.async {
+                guard let self, !self.finished else { return }
+                self.request = nil
+                do { self.draft.open(try result.get()) }
+                catch { self.fail(error) }
+            }
+        }
+    }
+
+    private func close() {
+        guard !finished else { return }
+        finished = true
+        request?.cancel()
+        extensionContext?.completeRequest(returningItems: nil)
+    }
+
+    private func fail(_ error: Error) {
+        show(VStack(spacing: 16) {
+            Text(error.localizedDescription).multilineTextAlignment(.center)
+            Button("Close") { [weak self] in self?.extensionContext?.cancelRequest(withError: error) }
+        }.padding())
     }
 }

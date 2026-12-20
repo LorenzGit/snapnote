@@ -29,18 +29,6 @@ final class DraftSession: ObservableObject {
         return source
     }
 
-    private func preparePreview(data: Data, image: UIImage) {
-        guard max(image.size.width, image.size.height) * image.scale > 2048,
-              let source = CGImageSourceCreateWithData(data as CFData, nil) else { return }
-        let options: [CFString: Any] = [kCGImageSourceCreateThumbnailFromImageAlways: true,
-                                        kCGImageSourceCreateThumbnailWithTransform: true,
-                                        kCGImageSourceThumbnailMaxPixelSize: 2048]
-        if let cg = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary) {
-            previewSource = image
-            preview = UIImage(cgImage: cg)
-        }
-    }
-
     static func directory() throws -> URL {
         guard let container = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: "group.local.snapnote.ios") else {
             throw MobileImage.Failure.storage
@@ -59,12 +47,20 @@ final class DraftSession: ObservableObject {
         }.sorted { $0.modified > $1.modified }
     }
 
-    init(data: Data) throws {
-        let image = try MobileImage.load(data)
-        preparePreview(data: data, image: image)
-        sourceData = data
-        savedImage = image
-        document.load(image)
+    // The extension can lay out its toolbar while the provider prepares the image.
+    init() {}
+
+    convenience init(data: Data) throws {
+        self.init()
+        open(try MobileImage(data: data))
+    }
+
+    func open(_ input: MobileImage) {
+        sourceData = input.data
+        savedImage = input.image
+        previewSource = input.image
+        preview = input.preview
+        document.load(input.image)
     }
 
     init(folder: URL) throws {
@@ -73,7 +69,8 @@ final class DraftSession: ObservableObject {
         let bytes = try Data(contentsOf: url, options: .mappedIfSafe)
         guard let loaded = UIImage(data: bytes), let cg = loaded.cgImage else { throw MobileImage.Failure.unreadable }
         let image = UIImage(cgImage: cg, scale: record.scale, orientation: loaded.imageOrientation)
-        preparePreview(data: bytes, image: image)
+        previewSource = image
+        preview = MobileImage.makePreview(source: CGImageSourceCreateWithData(bytes as CFData, nil), image: image)
         self.folder = folder
         savedImage = image
         imageFile = record.imageFile

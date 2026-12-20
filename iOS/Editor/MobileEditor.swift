@@ -55,6 +55,7 @@ struct MobileEditor: View {
     @State private var exporting: Export?
     @State private var copied = false
     @State private var dirty = false
+    @State private var confirmingClose = false
 
     init(session: DraftSession, inExtension: Bool = false, finish: @escaping () -> Void) {
         self.session = session
@@ -98,7 +99,9 @@ struct MobileEditor: View {
                 }
                 .backgroundPreferenceValue(CanvasViewportKey.self) { anchor in
                     GeometryReader { surface in
-                        if let anchor {
+                        if doc.image == nil {
+                            ProgressView("Opening image…").frame(maxWidth: .infinity, maxHeight: .infinity)
+                        } else if let anchor {
                             let viewport = surface[anchor]
                             let insets = safe.safeAreaInsets
                             let safeFrame = CGRect(origin: .zero, size: surface.size).inset(by:
@@ -155,9 +158,20 @@ struct MobileEditor: View {
             file = nil
             if case .failure(let failure) = result { error = failure.localizedDescription }
         }
-        .onReceive(doc.$marks.dropFirst()) { _ in dirty = true }
-        .onReceive(doc.$blurb.dropFirst()) { _ in dirty = true }
-        .onReceive(doc.$image.dropFirst()) { _ in dirty = true }
+        .background {
+            // Start tracking only after the extension has loaded the initial document.
+            if doc.image != nil {
+                Color.clear
+                    .onReceive(doc.$marks.dropFirst()) { _ in dirty = true }
+                    .onReceive(doc.$blurb.dropFirst()) { _ in dirty = true }
+                    .onReceive(doc.$image.dropFirst()) { _ in dirty = true }
+            }
+        }
+        .alert("Save changes before closing?", isPresented: $confirmingClose) {
+            Button("Save Draft and Close") { if save() { finish() } }
+            Button("Discard Changes", role: .destructive) { finish() }
+            Button("Keep Editing", role: .cancel) {}
+        }
         .onChange(of: phase) { _, phase in if phase == .background && dirty { _ = save() } }
         .interactiveDismissDisabled(dirty || doc.cropRect != nil || exporting != nil)
         .alert("SnapNote", isPresented: Binding(get: { error != nil }, set: { if !$0 { error = nil } })) { Button("OK") {} } message: { Text(error ?? "") }
@@ -179,7 +193,7 @@ struct MobileEditor: View {
 
     private enum DockItem: Hashable {
         case tool(Tool)
-        case crop, style, note, edit, delete, undo, redo, copy, save, share, done, retract
+        case close, crop, style, note, edit, delete, undo, redo, copy, save, share, done, retract
         case cancelCrop, resetCrop, applyCrop
     }
 
@@ -194,15 +208,15 @@ struct MobileEditor: View {
     private func toolbar(side: Bool, leading: Bool, length: CGFloat, insets: EdgeInsets) -> some View {
         let room = min(620, length)
         let crop = doc.cropRect != nil
-        let columns = side ? (crop ? 1 : (room >= 430 ? 2 : 3)) : min(10, max(1, Int(room / 44)))
+        let columns = room >= 460 ? 2 : 3
         // Keep every button inside the rounded glass while the rail color reaches the edge.
         let outerInset = side ? max(10, ceil(max(insets.leading, insets.trailing) / 3)) : 0
         let endInset = side ? max(18, outerInset + 6) : 0
         let width = side ? (crop ? 48 : 132) + 6 + outerInset : room
-        let gridRows = columns == 2 ? 8 : 7
+        let gridRows = columns == 2 ? 9 : 7
         let rowHeight = min(48, (room - 2 * endInset - 7) / CGFloat(gridRows))
-        let main: [DockItem] = tools + (side ? (columns == 3 ? [.crop] : []) : [.crop, .style])
-        let utility: [DockItem] = (columns == 3 ? [.style, .note] : [.crop, .style, .note]) + actions
+        let main: [DockItem] = tools + (columns == 3 ? [.crop] : [.crop, .style])
+        let utility: [DockItem] = [.close] + (columns == 3 ? [.style, .note] : [.note]) + actions + [.retract]
         return VStack(spacing: 0) {
             if side { Spacer(minLength: 0) }
             if crop {
@@ -211,15 +225,20 @@ struct MobileEditor: View {
             } else if side {
                 dockGrid(main, columns: columns, height: rowHeight, captions: true, side: true, leading: leading)
                 Divider().padding(.horizontal, 5).padding(.vertical, 3)
-                dockGrid(utility + [.retract], columns: 3, height: rowHeight, captions: false, side: true, leading: leading)
+                dockGrid(utility, columns: 3, height: rowHeight, captions: false, side: true, leading: leading)
             } else {
-                let first = columns >= 10 ? main : tools
+                let wide = room >= 440
+                let first: [DockItem] = wide ? tools + [.crop, .style] : tools
                 dockGrid(first, columns: first.count, height: 46, captions: true, side: false, leading: false)
                 Divider().padding(.horizontal, 9)
-                let items: [DockItem] = (columns < 10 ? [.crop, .style, .note] : [.note]) + actions + [.retract]
-                let rows = (items.count + columns - 1) / columns
-                dockGrid(items, columns: (items.count + rows - 1) / rows, height: 44, captions: false,
-                         side: false, leading: false)
+                let items: [DockItem] = [.close] + (wide ? [.note] : [.crop, .style, .note]) + actions + [.retract]
+                if wide {
+                    dockGrid(items, columns: items.count, height: 44, captions: false, side: false, leading: false)
+                } else {
+                    let split = (items.count + 1) / 2
+                    dockGrid(Array(items.prefix(split)), columns: split, height: 44, captions: false, side: false, leading: false)
+                    dockGrid(Array(items.dropFirst(split)), columns: items.count - split, height: 44, captions: false, side: false, leading: false)
+                }
             }
             if side { Spacer(minLength: 0) }
         }
@@ -241,13 +260,20 @@ struct MobileEditor: View {
                           side: Bool, leading: Bool) -> some View {
         LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 0), count: columns), spacing: 0) {
             ForEach(items, id: \.self) { item in
-                dockButton(item, captions: captions, side: side, leading: leading).frame(height: height)
+                dockButton(item, captions: captions, side: side, leading: leading)
+                    .frame(height: height)
+                    .disabled(doc.image == nil && item != .close)
             }
         }
     }
 
     @ViewBuilder private func dockButton(_ item: DockItem, captions: Bool, side: Bool, leading: Bool) -> some View {
         switch item {
+        case .close:
+            command("Close", "xmark", captions: captions) {
+                if dirty { confirmingClose = true } else { finish() }
+            }
+            .accessibilityIdentifier(inExtension ? "closeSharedEditor" : "closeEditor")
         case .tool(let tool):
             let symbol = tool == .select ? "hand.point.up.left" : tool == .guide ? "ruler" : tool.symbol
             command(tool.rawValue, symbol, captions: true, selected: doc.tool == tool) {

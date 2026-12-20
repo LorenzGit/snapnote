@@ -21,7 +21,11 @@ struct CodableInk: Codable {
     }
 }
 
-enum MobileImage {
+struct MobileImage {
+    let data: Data?
+    let image: UIImage
+    let preview: UIImage?
+
     enum Failure: LocalizedError {
         case unreadable, tooLarge, storage
         var errorDescription: String? {
@@ -33,16 +37,41 @@ enum MobileImage {
         }
     }
 
-    static func load(_ data: Data) throws -> UIImage {
+    init(data: Data) throws {
         guard let source = CGImageSourceCreateWithData(data as CFData, nil),
               let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
               let w = properties[kCGImagePropertyPixelWidth] as? Int,
               let h = properties[kCGImagePropertyPixelHeight] as? Int, w > 0, h > 0 else { throw Failure.unreadable }
         guard Double(w) * Double(h) <= 64_000_000 else { throw Failure.tooLarge }
-        guard let decoded = UIImage(data: data), let cg = decoded.cgImage else { throw Failure.unreadable }
-        // A consistent logical size keeps ink legible on phone photos. The backing pixels are untouched.
-        let scale = max(1, CGFloat(max(w, h)) / 1000)
-        return UIImage(cgImage: cg, scale: scale, orientation: decoded.imageOrientation)
+        guard let decoded = UIImage(data: data) else { throw Failure.unreadable }
+        try self.init(image: decoded, data: data, source: source)
+    }
+
+    // Some hosts only vend a UIImage. Defer PNG encoding until a draft is actually saved.
+    init(image: UIImage) throws {
+        try self.init(image: image, data: nil, source: nil)
+    }
+
+    private init(image: UIImage, data: Data?, source: CGImageSource?) throws {
+        guard let cg = image.cgImage else { throw Failure.unreadable }
+        guard Double(cg.width) * Double(cg.height) <= 64_000_000 else { throw Failure.tooLarge }
+        let scale = max(1, CGFloat(max(cg.width, cg.height)) / 1000)
+        self.image = UIImage(cgImage: cg, scale: scale, orientation: image.imageOrientation)
+        self.data = data
+        preview = Self.makePreview(source: source, image: image)
+    }
+
+    static func makePreview(source: CGImageSource?, image: UIImage) -> UIImage? {
+        guard max(image.size.width, image.size.height) * image.scale > 2048 else { return nil }
+        guard let source else {
+            return image.preparingThumbnail(of: CGSize(width: 2048, height: 2048))
+        }
+        let options: [CFString: Any] = [kCGImageSourceCreateThumbnailFromImageAlways: true,
+                                       kCGImageSourceCreateThumbnailWithTransform: true,
+                                       kCGImageSourceShouldCacheImmediately: true,
+                                       kCGImageSourceThumbnailMaxPixelSize: 2048]
+        guard let cg = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary) else { return nil }
+        return UIImage(cgImage: cg)
     }
 }
 
