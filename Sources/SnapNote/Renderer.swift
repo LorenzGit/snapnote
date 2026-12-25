@@ -13,6 +13,9 @@ enum Renderer {
             let ink: CGRect
             let padding = mark.width / 2 + 5 // Stroke radius and soft shadow.
             switch mark.tool {
+            #if os(iOS)
+            case .image: ink = mark.bounds
+            #endif
             case .select: return paper
             case .loupe:
                 guard let layout = LoupeGeometry(mark, imageSize: imageSize) else { return paper }
@@ -48,7 +51,7 @@ enum Renderer {
         context.fill(paper)
         drawImage(raster ?? image, in: original)
         for mark in marks {
-            draw(mark, imageSize: image.size, shadowScaleY: shadowScaleY, source: image)
+            draw(mark, imageSize: image.size, shadowScaleY: shadowScaleY, source: image, preview: raster != nil)
         }
     }
 
@@ -60,7 +63,7 @@ enum Renderer {
         #endif
     }
 
-    static func draw(_ mark: Mark, imageSize: CGSize? = nil, shadowScaleY: CGFloat = 1, source: DrawingImage? = nil) {
+    static func draw(_ mark: Mark, imageSize: CGSize? = nil, shadowScaleY: CGFloat = 1, source: DrawingImage? = nil, preview: Bool = false) {
         guard let start = mark.points.first, let context = currentContext else { return }
         context.saveGState()
         defer { context.restoreGState() }
@@ -138,6 +141,9 @@ enum Renderer {
                 (guide.label as NSString).draw(at: .zero, withAttributes: [.font: guide.labelFont, .foregroundColor: mark.color])
                 context.restoreGState()
             }
+        #if os(iOS)
+        case .image: mark.drawImageLayer(in: context, preview: preview)
+        #endif
         case .select: break
         }
     }

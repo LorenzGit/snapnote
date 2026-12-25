@@ -2,6 +2,76 @@ import XCTest
 
 final class EditorFlowTests: XCTestCase {
     #if targetEnvironment(simulator)
+    func testImageLayers() throws {
+        XCUIDevice.shared.orientation = .portrait
+        let app = XCUIApplication()
+        app.launch()
+        let sample = app.buttons["Try the sample"]
+        if !sample.exists { app.buttons["Open image"].tap() }
+        sample.tap()
+        let canvas = app.descendants(matching: .any)["canvas"].firstMatch
+        if !canvas.waitForExistence(timeout: 4), sample.isHittable { sample.tap() }
+        XCTAssertTrue(canvas.waitForExistence(timeout: 8))
+        func capture(_ name: String) {
+            let shot = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+            shot.name = name
+            shot.lifetime = .keepAlways
+            add(shot)
+        }
+        func count(_ n: Int) {
+            let matches = NSPredicate(format: "value == %@", "\(n) annotations")
+            XCTAssertEqual(XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: matches, object: canvas)],
+                                          timeout: 6), .completed)
+        }
+        func point(_ x: CGFloat, _ y: CGFloat) -> XCUICoordinate {
+            canvas.coordinate(withNormalizedOffset: CGVector(dx: x, dy: y))
+        }
+        app.buttons["Copy image"].tap()
+        app.buttons["Add image"].tap()
+        capture("Import menu")
+        app.buttons["Paste Image"].tap()
+        count(1)
+        capture("Imported image")
+        point(0.725, 0.47).press(forDuration: 0.1, thenDragTo: point(0.8, 0.43))
+        capture("Scaled image")
+        app.buttons["Crop selected image"].tap()
+        let crop = app.descendants(matching: .any)["cropSource"].firstMatch
+        XCTAssertTrue(crop.waitForExistence(timeout: 5))
+        crop.coordinate(withNormalizedOffset: CGVector(dx: 0, dy: 0.5)).press(forDuration: 0.1,
+            thenDragTo: crop.coordinate(withNormalizedOffset: CGVector(dx: 0.35, dy: 0.5)))
+        capture("Trim image")
+        app.buttons["Apply"].tap()
+        point(0.55, 0.53).press(forDuration: 0.1, thenDragTo: point(0.4, 0.25))
+        count(1)
+        capture("Image outside")
+        app.buttons["Add image"].tap()
+        app.buttons["Paste Image"].tap()
+        count(2)
+        app.buttons["Image layers"].tap()
+        XCTAssertTrue(app.buttons["Image 1"].waitForExistence(timeout: 5))
+        capture("Layers list")
+        app.buttons["Image 1"].tap()
+        app.buttons["Crop selected image"].tap()
+        app.buttons["Reset"].tap()
+        app.buttons["Apply"].tap()
+        app.buttons["Delete annotation"].tap()
+        count(1)
+        app.buttons["Undo"].tap()
+        count(2)
+        app.buttons["Save to Photos"].press(forDuration: 0.8)
+        XCTAssertTrue(app.buttons["Save PNG to Files"].exists)
+        app.buttons["Save Draft and Close"].tap()
+        let draft = app.buttons.matching(identifier: "draft").firstMatch
+        XCTAssertTrue(draft.waitForExistence(timeout: 5))
+        draft.tap()
+        count(2)
+        app.buttons["Add image"].tap()
+        app.buttons["Image Layers"].tap()
+        app.buttons["Image 2"].tap()
+        XCTAssertTrue(app.buttons["Crop selected image"].isHittable)
+        capture("Reopened layers")
+    }
+
     func testLoupeSourceAndLabel() throws {
         XCUIDevice.shared.orientation = .portrait
         let app = XCUIApplication()
@@ -79,6 +149,17 @@ final class EditorFlowTests: XCTestCase {
         XCTAssertTrue(close.waitForExistence(timeout: 8))
         XCTAssertTrue(app.descendants(matching: .any)["canvas"].firstMatch.waitForExistence(timeout: 8))
         let screenshot = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+        // Anchor to the extension's Close control. The host also has an Add image button.
+        let wide = app.frame.width >= 440
+        let offset = CGVector(dx: close.frame.width * (wide ? 7 : 3), dy: wide ? 0 : close.frame.height)
+        close.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).withOffset(offset).tap()
+        let menu = app.descendants(matching: .any)["Choose Photos"].firstMatch
+        XCTAssertTrue(menu.waitForExistence(timeout: 5))
+        let preview = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+        preview.name = "Shared image menu"
+        preview.lifetime = .keepAlways
+        add(preview)
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.3)).tap()
         screenshot.name = "Edit in SnapNote"
         screenshot.lifetime = .keepAlways
         add(screenshot)
@@ -169,7 +250,7 @@ final class EditorFlowTests: XCTestCase {
 
         let labels = ["Move", "Arrow", "Draw", "Box", "Ellipse", "Guide", "Text", "Loupe", "Style", "Crop or extend",
                       "Add footer note", "Edit text", "Delete annotation", "Undo", "Redo", "Copy image",
-                      "Save PNG to Files", "Share PNG", "Save to Photos", "Close", "Hide toolbar"]
+                      "Add image", "Share PNG", "Save to Photos", "Close", "Hide toolbar"]
         for orientation in [UIDeviceOrientation.portrait, .landscapeLeft, .landscapeRight] {
             XCUIDevice.shared.orientation = orientation
             // Orientation notifications arrive before UIKit finishes rotating the window.

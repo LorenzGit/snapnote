@@ -11,9 +11,11 @@ struct PNGFile: FileDocument {
 }
 
 private enum EditorPanel: Identifiable {
-    case style, note, text(Mark), share(URL)
+    case style, note, text(Mark), share(URL), layers, cropImage(Mark)
     var id: String {
         switch self {
+        case .layers: return "layers"
+        case .cropImage(let mark): return "crop-" + mark.id.uuidString
         case .style: return "style"
         case .note: return "note"
         case .text(let mark): return mark.id.uuidString
@@ -48,6 +50,7 @@ struct MobileEditor: View {
     @State private var panel: EditorPanel?
     @State private var constrain = false
     @State private var file: PNGFile?
+    @State private var addingImages = false
     @State private var savingFile = false
     @State private var exportURL: URL?
     @State private var error: String?
@@ -66,8 +69,10 @@ struct MobileEditor: View {
 
     private var hint: String {
         if doc.cropRect != nil { return "Drag edges to crop or extend" }
+        if doc.selectedMark?.tool == .image { return Tool.image.hint }
         if doc.selectedArrow != nil { return "Drag a handle to reshape" }
         switch doc.tool {
+        case .image: return Tool.image.hint
         case .loupe: return "Drag from a detail to place its lens. Drag the lens to move it."
         case .arrow: return "Drag to point"
         case .select: return "Drag a mark · Pinch to zoom"
@@ -127,9 +132,11 @@ struct MobileEditor: View {
             }
             .ignoresSafeArea(.container)
         }
-        .disabled(exporting != nil)
+        .disabled(exporting != nil || addingImages)
         .overlay {
-            if let exporting {
+            if addingImages {
+                ProgressView("Adding images…").padding().background(.regularMaterial, in: RoundedRectangle(cornerRadius: 12))
+            } else if let exporting {
                 ProgressView(exporting == .photos ? "Saving to Photos…" : "Preparing PNG…")
                     .padding().background(.regularMaterial, in: RoundedRectangle(cornerRadius: 12))
             }
@@ -138,6 +145,11 @@ struct MobileEditor: View {
         .background(Color(uiColor: .systemBackground))
         .sheet(item: $panel, onDismiss: clearExport) { panel in
             switch panel {
+            case .layers: ImageLayersPanel(document: doc)
+            case .cropImage(let mark):
+                ImageCropPanel(mark: mark) { updated in
+                    doc.commit(doc.marks.map { $0.id == updated.id ? updated : $0 })
+                }
             case .style: StylePanel(doc: doc, constrain: $constrain)
             case .note:
                 TextPanel(title: "Footer note", value: doc.blurb, placeholder: "Add a note below the image", allowsEmpty: true) { doc.blurb = $0 }
@@ -173,7 +185,7 @@ struct MobileEditor: View {
             Button("Keep Editing", role: .cancel) {}
         }
         .onChange(of: phase) { _, phase in if phase == .background && dirty { _ = save() } }
-        .interactiveDismissDisabled(dirty || doc.cropRect != nil || exporting != nil)
+        .interactiveDismissDisabled(dirty || doc.cropRect != nil || exporting != nil || addingImages)
         .alert("SnapNote", isPresented: Binding(get: { error != nil }, set: { if !$0 { error = nil } })) { Button("OK") {} } message: { Text(error ?? "") }
         .alert("Couldn’t Save to Photos", isPresented: Binding(get: { photoError != nil }, set: { if !$0 { photoError = nil } })) {
             Button("Keep Editing", role: .cancel) {}
@@ -193,7 +205,7 @@ struct MobileEditor: View {
 
     private enum DockItem: Hashable {
         case tool(Tool)
-        case close, crop, style, note, edit, delete, undo, redo, copy, save, share, done, retract
+        case close, crop, style, note, edit, delete, undo, redo, copy, addImage, share, done, retract
         case cancelCrop, resetCrop, applyCrop
     }
 
@@ -202,7 +214,7 @@ struct MobileEditor: View {
     }
 
     private var actions: [DockItem] {
-        [.undo, .redo, .edit, .delete, .copy, .save] + (inExtension ? [] : [.share]) + [.done]
+        [.undo, .redo, .edit, .delete, .copy, .addImage] + (inExtension ? [] : [.share]) + [.done]
     }
 
     private func toolbar(side: Bool, leading: Bool, length: CGFloat, insets: EdgeInsets) -> some View {
@@ -281,8 +293,17 @@ struct MobileEditor: View {
                 doc.selected = nil
             }
         case .style:
-            command("Style", "circle.inset.filled", captions: captions, ink: Color(uiColor: doc.selectedMark?.color ?? doc.color)) { panel = .style }
-        case .crop: command("Crop", "crop", captions: captions, label: "Crop or extend") { doc.beginCrop() }
+            if doc.selectedMark?.tool == .image {
+                command("Layers", "square.stack.3d.up", captions: captions, label: "Image layers") { panel = .layers }
+            } else {
+                command("Style", "circle.inset.filled", captions: captions, ink: Color(uiColor: doc.selectedMark?.color ?? doc.color)) { panel = .style }
+            }
+        case .crop:
+            if let mark = doc.selectedMark, mark.tool == .image {
+                command("Crop", "crop", captions: captions, label: "Crop selected image") { panel = .cropImage(mark) }
+            } else {
+                command("Crop", "crop", captions: captions, label: "Crop or extend") { doc.beginCrop() }
+            }
         case .note:
             command("Note", "note.text", captions: captions, label: doc.blurb.isEmpty ? "Add footer note" : "Edit footer note") { panel = .note }
                 .accessibilityValue(doc.blurb)
@@ -295,13 +316,16 @@ struct MobileEditor: View {
         case .undo: command("Undo", "arrow.uturn.backward", captions: captions) { doc.undo() }.disabled(!doc.canUndo)
         case .redo: command("Redo", "arrow.uturn.forward", captions: captions) { doc.redo() }.disabled(!doc.canRedo)
         case .copy: command(copied ? "Copied" : "Copy", copied ? "checkmark" : "doc.on.doc", captions: captions, label: "Copy image") { export(.copy) }
-        case .save: command("Save", "folder", captions: captions, label: "Save PNG to Files") { export(.files) }
+        case .addImage:
+            AddImageMenu(hasLayers: doc.marks.contains { $0.tool == .image }, showLayers: { panel = .layers },
+                         insert: doc.insertImages, loading: $addingImages, error: $error)
         case .share: command("Share", "square.and.arrow.up", captions: captions, label: "Share PNG") { export(.share) }
         case .done:
             command("Photos", "checkmark.circle.fill", captions: captions, label: "Save to Photos", prominent: true) {
                 export(.photos)
             }
             .contextMenu {
+                Button("Save PNG to Files", systemImage: "folder") { export(.files) }
                 Button("Save Draft and Close", systemImage: "tray.and.arrow.down") { if save() { finish() } }
             }
         case .retract: retractButton(side: side, leading: leading)
@@ -372,7 +396,7 @@ struct MobileEditor: View {
                 if target == .photos {
                     let status = await PHPhotoLibrary.requestAuthorization(for: .addOnly)
                     guard status == .authorized || status == .limited else {
-                        photoError = "Allow SnapNote to add photos in Settings, or use the folder button to save to Files."
+                        photoError = "Allow SnapNote to add photos in Settings, or hold the blue checkmark to save to Files."
                         return
                     }
                 }

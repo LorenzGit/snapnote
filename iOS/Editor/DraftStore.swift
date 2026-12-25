@@ -18,11 +18,16 @@ struct DraftItem: Identifiable {
 final class DraftSession: ObservableObject {
     let document = Document()
     private(set) var folder: URL?
+    private var savedLayers = Set<UUID>()
     private var savedImage: UIImage?
     private var imageFile: String?
     private var sourceData: Data?
     private weak var previewSource: UIImage?
     private var preview: UIImage?
+
+    private func layerURL(_ id: UUID, in folder: URL) -> URL {
+        folder.appendingPathComponent(id.uuidString + ".layer")
+    }
 
     func displayImage(for source: UIImage) -> UIImage {
         if source === previewSource, let preview { return preview }
@@ -75,7 +80,17 @@ final class DraftSession: ObservableObject {
         savedImage = image
         imageFile = record.imageFile
         document.load(image)
-        document.marks = record.marks
+        var marks = record.marks
+        for index in marks.indices where marks[index].tool == .image {
+            let id = marks[index].id
+            guard let crop = marks[index].layer?.crop, !crop.isEmpty, ImageLayer.full.contains(crop) else {
+                throw MobileImage.Failure.unreadable
+            }
+            let data = try Data(contentsOf: layerURL(id, in: folder), options: .mappedIfSafe)
+            marks[index].layer?.data = data
+            savedLayers.insert(id)
+        }
+        document.marks = marks
         document.blurb = record.note
     }
 
@@ -94,8 +109,20 @@ final class DraftSession: ObservableObject {
             filename = name
         }
         guard let filename else { throw MobileImage.Failure.storage }
+        var layers = Set<UUID>()
+        for mark in document.marks where mark.tool == .image {
+            guard let data = mark.layer?.data else { throw MobileImage.Failure.unreadable }
+            layers.insert(mark.id)
+            if !savedLayers.contains(mark.id) {
+                try data.write(to: layerURL(mark.id, in: destination), options: .atomic)
+            }
+        }
         let record = DraftRecord(imageFile: filename, scale: image.scale, marks: document.marks, note: document.blurb)
         try JSONEncoder().encode(record).write(to: destination.appendingPathComponent("draft.json"), options: .atomic)
+        for id in savedLayers.subtracting(layers) {
+            try? FileManager.default.removeItem(at: layerURL(id, in: destination))
+        }
+        savedLayers = layers
         self.folder = destination
         imageFile = filename
         savedImage = image

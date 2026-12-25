@@ -59,6 +59,7 @@ final class ImageSurface: UIView, UIGestureRecognizerDelegate {
     private var draft: Mark?
     private var original: Mark?
     private var start: CGPoint?
+    private var tapTarget: UUID?
     private var handle: Int?
     private var lensHandle: Mark.LensHandle?
     private var initialCrop: CGRect?
@@ -196,8 +197,11 @@ final class ImageSurface: UIView, UIGestureRecognizerDelegate {
             UIColor.black.setFill()
             cg.fill(crop)
         }
-        var marks = document.marks.filter { $0.id != draft?.id }
-        if let draft { marks.append(draft) }
+        var marks = document.marks
+        if let draft {
+            if let index = marks.firstIndex(where: { $0.id == draft.id }) { marks[index] = draft }
+            else { marks.append(draft) }
+        }
         let visiblePaper = draft == nil ? paper : Renderer.paperBounds(imageSize: size, marks: marks)
         Renderer.drawArtwork(image: image, marks: marks, shadowScaleY: scale, raster: displayImage(image), paperBounds: visiblePaper)
         if let footer {
@@ -226,6 +230,9 @@ final class ImageSurface: UIView, UIGestureRecognizerDelegate {
             cg.setLineDash(phase: 0, lengths: [4/scale, 3/scale])
             cg.stroke(box, width: 1/scale)
             cg.restoreGState()
+            if mark.tool == .image {
+                mark.imageCorners.forEach { drawHandle($0, in: cg, color: .systemBlue) }
+            }
             if let arrow { [arrow.start, arrow.handle, arrow.end].forEach { drawHandle($0, in: cg, color: .systemBlue) } }
         }
         (draft ?? document.selectedMark)?.drawLoupeControls(in: cg, scale: scale)
@@ -253,6 +260,7 @@ final class ImageSurface: UIView, UIGestureRecognizerDelegate {
         draft = nil
         original = nil
         start = nil
+        tapTarget = nil
         lensHandle = nil
         initialCrop = nil
         handle = nil
@@ -286,6 +294,17 @@ final class ImageSurface: UIView, UIGestureRecognizerDelegate {
             if handle != nil || crop.contains(p) { initialCrop = crop }
             return
         }
+        if document.tool == .select, let selected = document.selectedMark, selected.tool == .image,
+           let index = nearest(selected.imageCorners, to: p) {
+            let corner = selected.imageCorners[index]
+            let center = CGPoint(x: selected.bounds.midX, y: selected.bounds.midY)
+            if hypot(p.x-corner.x, p.y-corner.y) < hypot(p.x-center.x, p.y-center.y) {
+                handle = index
+                original = selected
+                draft = selected
+                return
+            }
+        }
         if (document.tool == .select || document.tool == .arrow), let selected = document.selectedArrow, let arrow = ArrowGeometry(selected, imageSize: size),
            let index = nearest([arrow.start, arrow.handle, arrow.end], to: p) {
             handle = index
@@ -308,6 +327,15 @@ final class ImageSurface: UIView, UIGestureRecognizerDelegate {
                 if let guide = GuideGeometry(mark, imageSize: size) { return guide.contains(p, tolerance: 14/scale) }
                 if let arrow = ArrowGeometry(mark, imageSize: size) { return arrow.contains(p, minimumTolerance: 14/scale) }
                 return mark.bounds.insetBy(dx: -6/scale, dy: -6/scale).contains(p)
+            }
+            // Drag a covered image selected in Layers without changing the stacking order.
+            // A tap still selects the visible image above it.
+            if let selected = document.selectedMark, selected.tool == .image, selected.bounds.contains(p),
+               let hit, hit.tool == .image, hit.id != selected.id {
+                tapTarget = hit.id
+                original = selected
+                draft = selected
+                return
             }
             lensHandle = hit?.lensHandle(at: p, tolerance: 21/scale, selected: false)
             document.selected = hit?.id
@@ -357,7 +385,10 @@ final class ImageSurface: UIView, UIGestureRecognizerDelegate {
             setNeedsDisplay(); return
         }
         if let original {
-            if let handle, let arrow = ArrowGeometry(original, imageSize: size) {
+            if let handle, original.tool == .image {
+                mark = original.scalingImage(corner: handle, delta: CGPoint(x: p.x-start.x, y: p.y-start.y),
+                                             minimum: 36/scale)
+            } else if let handle, let arrow = ArrowGeometry(original, imageSize: size) {
                 if handle == 1 { mark.bend = arrow.bend(toward: p) }
                 else {
                     let other = handle == 0 ? arrow.end : arrow.start
@@ -402,6 +433,7 @@ final class ImageSurface: UIView, UIGestureRecognizerDelegate {
                 if distance < 8 && band.contains(end) { editNote() }
                 return
             }
+            if let tapTarget, distance < 5 { document.selected = tapTarget; return }
             if distance > 1 { move(to: location) }
         }
         guard let mark = draft else { return }

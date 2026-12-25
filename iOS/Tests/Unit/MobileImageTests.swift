@@ -5,6 +5,93 @@ import UniformTypeIdentifiers
 @testable import SnapNote
 
 final class MobileImageTests: XCTestCase {
+    func testIndependentImageLayersAndDraftAssets() throws {
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1
+        let size = CGSize(width: 200, height: 100)
+        let source = UIGraphicsImageRenderer(size: size, format: format).image { context in
+            UIColor.red.setFill()
+            context.fill(CGRect(x: 0, y: 0, width: 100, height: 100))
+            UIColor.blue.setFill()
+            context.fill(CGRect(x: 100, y: 0, width: 100, height: 100))
+        }
+        let bytes = try XCTUnwrap(source.pngData())
+        let draft = try DraftSession(data: bytes)
+        let doc = draft.document
+        let imports = try (0..<8).map { _ in try Mark.importedImage(data: bytes) }
+        doc.insertImages(imports)
+        XCTAssertEqual(doc.marks.count, 8)
+        XCTAssertEqual(doc.tool, .select)
+        XCTAssertEqual(doc.selected, imports.last?.id)
+        XCTAssertThrowsError(try Mark.importedImage(data: Data()))
+        let first = doc.marks[0]
+        for corner in 0..<4 {
+            let opposite = (corner + 2) % 4
+            let resized = first.scalingImage(corner: corner, delta: CGPoint(x: -30, y: 20), minimum: 10)
+            XCTAssertEqual(resized.imageCorners[opposite], first.imageCorners[opposite])
+            XCTAssertEqual(resized.bounds.width / resized.bounds.height, 2, accuracy: 0.001)
+        }
+        var placed = first
+        placed.points = [CGPoint(x: -140, y: -50), CGPoint(x: -20, y: 10)]
+        let cropped = placed.croppedImage(to: CGRect(x: 0.5, y: 0, width: 0.5, height: 1))
+        XCTAssertEqual(cropped.bounds, CGRect(x: -80, y: -50, width: 60, height: 60))
+        XCTAssertEqual(cropped.croppedImage(to: ImageLayer.full).bounds, placed.bounds)
+        doc.commit([cropped] + doc.marks.dropFirst())
+        XCTAssertEqual(doc.marks.last?.layer?.crop, ImageLayer.full)
+        XCTAssertEqual(doc.paperBounds, CGRect(x: -80, y: -50, width: 280, height: 150))
+        doc.undo()
+        XCTAssertEqual(doc.paperBounds, CGRect(origin: .zero, size: size))
+        doc.redo()
+        try draft.save()
+        let folder = try XCTUnwrap(draft.folder)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let reopened = try DraftSession(folder: folder)
+        let restored = reopened.document
+        XCTAssertEqual(restored.marks.count, 8)
+        XCTAssertEqual(restored.marks.first?.layer?.data, bytes)
+        XCTAssertEqual(restored.marks.first?.layer?.crop, cropped.layer?.crop)
+        let output = try Renderer.render(image: source, marks: restored.marks, scale: 2)
+        let cg = try XCTUnwrap(output.cgImage)
+        XCTAssertEqual(cg.width, 560)
+        XCTAssertEqual(cg.height, 300)
+        func sample(_ x: Int, _ y: Int) throws -> [UInt8] {
+            let region = try XCTUnwrap(cg.cropping(to: CGRect(x: x, y: y, width: 1, height: 1)))
+            var pixel = [UInt8](repeating: 0, count: 4)
+            try pixel.withUnsafeMutableBytes { buffer in
+                let ctx = try XCTUnwrap(CGContext(data: buffer.baseAddress, width: 1, height: 1, bitsPerComponent: 8,
+                    bytesPerRow: 4, space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
+                ctx.draw(region, in: CGRect(x: 0, y: 0, width: 1, height: 1))
+            }
+            return pixel
+        }
+        XCTAssertEqual(try sample(10, 10), [0, 0, 255, 255])
+        XCTAssertEqual(try sample(140, 10), [255, 255, 255, 255])
+        XCTAssertEqual(try sample(164, 104), [255, 0, 0, 255])
+        let asset = folder.appendingPathComponent(first.id.uuidString + ".layer")
+        restored.selected = first.id
+        restored.deleteSelected()
+        try reopened.save()
+        XCTAssertFalse(FileManager.default.fileExists(atPath: asset.path))
+        restored.undo()
+        try reopened.save()
+        XCTAssertEqual(try Data(contentsOf: asset), bytes)
+        XCTAssertEqual(try DraftSession(folder: folder).document.marks.count, 8)
+    }
+
+    func testImageCropHandlesClampAndReposition() {
+        let size = CGSize(width: 400, height: 200)
+        let cropped = ImageCropPanel.adjust(ImageLayer.full, size: size, start: .zero,
+                                           delta: CGSize(width: 100, height: 50))
+        XCTAssertEqual(cropped, CGRect(x: 0.25, y: 0.25, width: 0.75, height: 0.75))
+        let moved = ImageCropPanel.adjust(cropped, size: size, start: CGPoint(x: 200, y: 100),
+                                         delta: CGSize(width: -120, height: -60))
+        XCTAssertEqual(moved, CGRect(x: 0, y: 0, width: 0.75, height: 0.75))
+        let clamped = ImageCropPanel.adjust(moved, size: size, start: CGPoint(x: 300, y: 75),
+                                           delta: CGSize(width: -500, height: 0))
+        XCTAssertEqual(clamped.width, 30.0/400, accuracy: 0.001)
+        XCTAssertEqual(clamped.height, moved.height)
+    }
+
     func testSharedImagePreviewAndOriginalDraft() throws {
         let format = UIGraphicsImageRendererFormat()
         format.scale = 1

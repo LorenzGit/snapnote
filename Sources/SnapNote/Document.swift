@@ -7,9 +7,15 @@ import Combine
 
 enum Tool: String, Codable, CaseIterable, Identifiable {
     case select = "Move", arrow = "Arrow", pen = "Draw", rectangle = "Box", ellipse = "Ellipse", guide = "Guide", text = "Text", loupe = "Loupe"
+    #if os(iOS)
+    case image = "Image"
+    #endif
     var id: String { rawValue }
     var symbol: String {
         switch self {
+        #if os(iOS)
+        case .image: return "photo.badge.plus"
+        #endif
         case .select: return "cursorarrow"
         case .arrow: return "arrow.up.right"
         case .pen: return "pencil.tip"
@@ -22,6 +28,9 @@ enum Tool: String, Codable, CaseIterable, Identifiable {
     }
     var key: String {
         switch self {
+        #if os(iOS)
+        case .image: return "I"
+        #endif
         case .select: return "V"
         case .arrow: return "A"
         case .pen: return "P"
@@ -34,6 +43,9 @@ enum Tool: String, Codable, CaseIterable, Identifiable {
     }
     var hint: String {
         switch self {
+        #if os(iOS)
+        case .image: return "Drag to move, drag a corner to resize, or tap Crop to trim this image"
+        #endif
         case .select: return "Drag a mark to move it · Delete to remove · Double-click text to edit"
         case .arrow: return "Drag toward what matters"
         case .pen: return "Draw freely on or around the image"
@@ -66,9 +78,15 @@ struct Mark: Identifiable {
     var arrowLabelAngle: CGFloat?
 
     var loupe: Loupe?
+    #if os(iOS)
+    var layer: ImageLayer?
+    #endif
 
     var bounds: CGRect {
         guard let first = points.first else { return .zero }
+        #if os(iOS)
+        if tool == .image { return pointBounds }
+        #endif
         if let loupe { return loupe.frame(at: first) }
         if tool == .text {
             let size = (text as NSString).size(withAttributes: [.font: DrawingFont.systemFont(ofSize: fontSize, weight: .semibold)])
