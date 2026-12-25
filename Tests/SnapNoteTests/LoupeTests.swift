@@ -3,6 +3,18 @@ import XCTest
 @testable import SnapNote
 
 final class LoupeTests: XCTestCase {
+    func testMagnificationChoicesAndDefault() {
+        XCTAssertEqual(Loupe.zoomLevels, [4, 6, 8, 10])
+        for saved: CGFloat in [0, 1.5, 2, 3] {
+            XCTAssertEqual(Loupe.preferredZoom(saved), 6)
+        }
+        for zoom in Loupe.zoomLevels {
+            XCTAssertEqual(Loupe.preferredZoom(zoom), zoom)
+            let lens = Loupe(source: .zero, diameter: 120, shape: .circle, zoom: zoom)
+            XCTAssertEqual(lens.sourceFrame.width, 120 / zoom, accuracy: 0.001)
+        }
+    }
+
     func testSourceArrowAndLabelExport() throws {
         _ = NSApplication.shared
         let image = NSImage(size: CGSize(width: 400, height: 240), flipped: true) { rect in
@@ -85,6 +97,7 @@ final class LoupeTests: XCTestCase {
         let lens = try JSONDecoder().decode(Loupe.self, from: Data(legacy.utf8))
         let mark = Mark(tool: .loupe, points: [CGPoint(x: 200, y: 150)], color: .red, width: 4, loupe: lens)
         XCTAssertNil(mark.sourceArrow)
+        XCTAssertEqual(lens.zoom, 2)
     }
 
     func testMovingLensBeyondTopLeftPreservesSourceAndUndo() throws {

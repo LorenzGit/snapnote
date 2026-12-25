@@ -105,6 +105,12 @@ final class EditorFlowTests: XCTestCase {
         if arrow.value as? String != "1" { toggle(arrow) }
         XCTAssertEqual(arrow.value as? String, "1")
         capture("Loupe style")
+        app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Magnification'")).firstMatch.tap()
+        for zoom in ["4×", "6×", "8×", "10×"] {
+            XCTAssertTrue(app.buttons[zoom].exists, zoom)
+        }
+        capture("Loupe magnification")
+        app.buttons["6×"].tap()
         app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Label'")).firstMatch.tap()
         app.buttons["Custom label…"].tap()
         app.descendants(matching: .any)["annotationField"].firstMatch.typeText("Detail")

@@ -148,10 +148,7 @@ final class Document: ObservableObject {
         #endif
     }
     @Published private(set) var loupeShape = LoupeShape(rawValue: preferences.string(forKey: "loupeShape") ?? "") ?? .circle
-    @Published private(set) var loupeZoom: CGFloat = {
-        let saved = CGFloat(preferences.double(forKey: "loupeZoom"))
-        return Loupe.zoomLevels.contains(saved) ? saved : 2
-    }()
+    @Published private(set) var loupeZoom = Loupe.preferredZoom(CGFloat(preferences.double(forKey: "loupeZoom")))
     @Published private(set) var loupeArrow = preferences.object(forKey: "loupeArrow") as? Bool ?? true
     @Published private(set) var loupeLabel = ""
     @Published private(set) var loupeFontSize: CGFloat = 32
@@ -182,9 +179,11 @@ final class Document: ObservableObject {
 
     func setLoupeStyle(shape: LoupeShape, zoom: CGFloat) {
         loupeShape = shape
-        loupeZoom = zoom
         Self.preferences.set(shape.rawValue, forKey: "loupeShape")
-        Self.preferences.set(Double(zoom), forKey: "loupeZoom")
+        if Loupe.zoomLevels.contains(zoom) {
+            loupeZoom = zoom
+            Self.preferences.set(Double(zoom), forKey: "loupeZoom")
+        }
         guard var mark = selectedMark, let lens = mark.loupe, lens.shape != shape || lens.zoom != zoom else { return }
         mark.loupe?.shape = shape
         mark.loupe?.zoom = zoom

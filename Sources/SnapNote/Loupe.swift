@@ -12,7 +12,13 @@ struct Loupe: Codable, Equatable {
     // Older drafts lack this key and should keep their original appearance.
     var showsArrow: Bool? = true
 
-    static let zoomLevels: [CGFloat] = [1.5, 2, 3, 4, 6]
+    static let zoomLevels: [CGFloat] = [4, 6, 8, 10]
+    static let defaultZoom: CGFloat = 6
+
+    static func preferredZoom(_ saved: CGFloat) -> CGFloat {
+        zoomLevels.contains(saved) ? saved : defaultZoom
+    }
+
     static func zoomLabel(_ value: CGFloat) -> String { "\(value.formatted())×" }
 
     func frame(at center: CGPoint) -> CGRect {
@@ -41,10 +47,23 @@ struct LoupeSettings: View {
         })) {
             ForEach(LoupeShape.allCases, id: \.self) { Text($0.rawValue).tag($0) }
         }
-        Picker("Magnification", selection: Binding(get: { document.activeLoupeZoom }, set: {
-            document.setLoupeStyle(shape: document.activeLoupeShape, zoom: $0)
-        })) {
-            ForEach(Loupe.zoomLevels, id: \.self) { Text(Loupe.zoomLabel($0)).tag($0) }
+        if Loupe.zoomLevels.contains(document.activeLoupeZoom) {
+            Picker("Magnification", selection: Binding(get: { document.activeLoupeZoom }, set: {
+                document.setLoupeStyle(shape: document.activeLoupeShape, zoom: $0)
+            })) {
+                ForEach(Loupe.zoomLevels, id: \.self) { Text(Loupe.zoomLabel($0)).tag($0) }
+            }
+        } else {
+            // Preserve a legacy draft's zoom until the user chooses a new one.
+            Menu {
+                ForEach(Loupe.zoomLevels, id: \.self) { zoom in
+                    Button(Loupe.zoomLabel(zoom)) {
+                        document.setLoupeStyle(shape: document.activeLoupeShape, zoom: zoom)
+                    }
+                }
+            } label: {
+                LabeledContent("Magnification", value: Loupe.zoomLabel(document.activeLoupeZoom))
+            }
         }
         Toggle("Show source arrow", isOn: Binding(get: { document.activeLoupeArrow }, set: document.setLoupeArrow))
     }
