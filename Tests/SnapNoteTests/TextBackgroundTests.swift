@@ -34,7 +34,7 @@ final class TextBackgroundTests: XCTestCase {
         doc.setTextBackground(true)
         XCTAssertTrue(doc.marks[0].textBackground); XCTAssertFalse(doc.marks[1].textBackground)
         XCTAssertFalse(doc.arrowTextBackground)
-        doc.selected = arrow.id; doc.setArrowTextBackground(true)
+        doc.selected = arrow.id; doc.setLabelBackground(true)
         XCTAssertTrue(doc.marks[1].textBackground)
         doc.undo(); XCTAssertFalse(doc.marks[1].textBackground)
         doc.undo(); XCTAssertFalse(doc.marks[0].textBackground)

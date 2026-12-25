@@ -6,8 +6,8 @@ struct Editor: View {
     let app: AppDelegate
     @State private var settings = false
     @State private var colors = false
-    @State private var arrowOptions = false
-    @State private var customArrowLabel = ""
+    @State private var labelOptions = false
+    @State private var customLabel = ""
     @State private var noteExpanded = false
     @State private var feedback: String?
     @FocusState private var noteFocused: Bool
@@ -45,7 +45,7 @@ struct Editor: View {
         .frame(minWidth: 680, minHeight: 420)
         .background(.regularMaterial)
         .ignoresSafeArea(.container, edges: .top)
-        .onChange(of: arrowOptions) { _, open in app.arrowLabelPopoverOpen = open }
+        .onChange(of: labelOptions) { _, open in app.arrowLabelPopoverOpen = open }
         .onChange(of: document.status) { _, status in
             if ["Copied", "Saved", "No image", "Capture cancelled"].contains(where: status.hasPrefix) {
                 feedback = status
@@ -82,10 +82,11 @@ struct Editor: View {
                     if tool == .loupe && (document.tool == .loupe || document.selectedMark?.loupe != nil) {
                         Menu { LoupeSettings(document: document) } label: { Text(Loupe.zoomLabel(document.activeLoupeZoom)) }
                             .menuStyle(.borderlessButton).fixedSize().accessibilityLabel("Loupe settings")
+                        labelMenu
                     }
                     if tool == .guide && (document.tool == .guide || document.selectedGuide != nil) { guideOptions }
                     if tool == .arrow && (document.tool == .arrow || document.selectedArrow != nil) {
-                        arrowLabelMenu
+                        labelMenu
                     }
                 }
                 iconButton("Crop / Extend", symbol: "crop", hint: "Crop or extend the image · C") {
@@ -159,19 +160,21 @@ struct Editor: View {
         }
     }
 
-    private var arrowLabelMenu: some View {
-        let label = document.selectedArrow?.text ?? document.arrowLabel
+    private var labelTitle: String { document.labelingLoupe ? "Loupe label" : "Arrow label" }
+
+    private var labelMenu: some View {
+        let label = document.activeLabel
         let title = label.isEmpty ? "No label" : label
         return Button {
-            app.finishText(); noteFocused = false; arrowOptions.toggle()
+            app.finishText(); noteFocused = false; labelOptions.toggle()
         } label: {
             HStack(spacing: 3) {
                 Text(title).lineLimit(1).truncationMode(.tail).frame(maxWidth: 120)
                 Image(systemName: "chevron.down").font(.system(size: 8))
             }.font(.system(size: 11, weight: .medium)).padding(.horizontal, 5).frame(height: 30)
         }.buttonStyle(.plain).fixedSize()
-            .accessibilityLabel("Arrow label: \(title)").help("Arrow label and label size · ⌘⇧L").keyboardShortcut("l", modifiers: [.command, .shift])
-            .popover(isPresented: $arrowOptions) { arrowPanel }
+            .accessibilityLabel("\(labelTitle): \(title)").help("\(labelTitle) and label size · ⌘⇧L").keyboardShortcut("l", modifiers: [.command, .shift])
+            .popover(isPresented: $labelOptions) { labelPanel }
     }
 
     private var separator: some View { Divider().frame(height: 16).padding(.horizontal, 5).opacity(0.5) }
@@ -222,66 +225,66 @@ struct Editor: View {
         }
     }
 
-    private var arrowPanel: some View {
+    private var labelPanel: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text("Arrow label").font(.system(size: 12, weight: .semibold))
+            Text(labelTitle).font(.system(size: 12, weight: .semibold))
             ForEach([""] + Document.arrowPresets, id: \.self) { label in
                 Button {
-                    document.setArrowLabel(label)
-                    arrowOptions = false
+                    document.setLabel(label)
+                    labelOptions = false
                 } label: {
                     HStack {
                         Text(label.isEmpty ? "No label" : label)
                         Spacer()
-                        if (document.selectedArrow?.text ?? document.arrowLabel) == label {
+                        if document.activeLabel == label {
                             Image(systemName: "checkmark")
                         }
                     }.contentShape(Rectangle())
                 }.buttonStyle(.plain).padding(.vertical, 3)
-                    .help(label.isEmpty ? "Remove the arrow label" : "Use \(label) as the arrow label")
+                    .help(label.isEmpty ? "Remove the label" : "Use \(label) as the label")
             }
             Divider()
             VStack(alignment: .leading, spacing: 7) {
                 Text("Custom label").font(.system(size: 12, weight: .semibold))
-                ArrowLabelField(text: $customArrowLabel, onSubmit: applyCustomArrowLabel)
-                    .frame(height: min(100, max(24, CGFloat(customArrowLabel.components(separatedBy: "\n").count) * 17 + 8)))
+                ArrowLabelField(text: $customLabel, onSubmit: applyCustomLabel, title: labelTitle)
+                    .frame(height: min(100, max(24, CGFloat(customLabel.components(separatedBy: "\n").count) * 17 + 8)))
                 Text("Shift+Return: new line · Return: apply")
                     .font(.system(size: 10)).foregroundStyle(.secondary)
                 HStack {
                     Spacer()
-                    Button("Apply") { applyCustomArrowLabel() }
+                    Button("Apply") { applyCustomLabel() }
                         .buttonStyle(.borderedProminent).controlSize(.small).help("Apply custom label · Return")
-                        .disabled(customArrowLabel.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                        .disabled(customLabel.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                 }
             }
             Divider()
             HStack {
                 Text("Label size").font(.system(size: 12, weight: .semibold))
                 Spacer()
-                Menu("\(Int(document.selectedArrow?.fontSize ?? document.arrowFontSize)) pt") {
+                Menu("\(Int(document.activeLabelSize)) pt") {
                     ForEach([12, 16, 20, 24, 32], id: \.self) { size in
-                        Button("\(size) pt") { document.setArrowFontSize(CGFloat(size)) }.help("Set arrow label text to \(size) points")
+                        Button("\(size) pt") { document.setLabelSize(CGFloat(size)) }.help("Set label text to \(size) points")
                     }
-                }.fixedSize().accessibilityLabel("Arrow label size").help("Change arrow label text size")
+                }.fixedSize().accessibilityLabel("\(labelTitle) size").help("Change label text size")
             }
-            Toggle("Black background", isOn: Binding(get: { document.activeArrowTextBackground }, set: { document.setArrowTextBackground($0) }))
+            Toggle("Black background", isOn: Binding(get: { document.activeLabelBackground }, set: { document.setLabelBackground($0) }))
                 .toggleStyle(.switch).controlSize(.small)
-                .help("Black background behind the arrow label · ⌘⇧B")
-            Text("Drag square handles to resize the arrow. Drag the round handle to curve it.")
+                .help("Black background behind the label · ⌘⇧B")
+            Text(document.labelingLoupe ? "Drag the arrow tip or dashed area to change the magnified detail." : "Drag square handles to resize the arrow. Drag the round handle to curve it.")
                 .font(.system(size: 11)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
         }.padding(16).frame(width: 230)
             .onAppear {
-                let current = document.selectedArrow?.text ?? document.arrowLabel
-                customArrowLabel = Document.arrowPresets.contains(current) ? "" : current
+                let current = document.activeLabel
+                customLabel = Document.arrowPresets.contains(current) ? "" : current
             }
 
     }
 
-    private func applyCustomArrowLabel() {
-        let label = customArrowLabel.trimmingCharacters(in: .whitespacesAndNewlines)
+    private func applyCustomLabel() {
+        let label = customLabel.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !label.isEmpty else { return }
-        document.setArrowLabel(label)
-        arrowOptions = false
+        document.setLabel(label)
+        labelOptions = false
     }
 
     private var colorPanel: some View {

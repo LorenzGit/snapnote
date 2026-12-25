@@ -9,6 +9,8 @@ struct Loupe: Codable, Equatable {
     var diameter: CGFloat
     var shape: LoupeShape
     var zoom: CGFloat
+    // Older drafts lack this key and should keep their original appearance.
+    var showsArrow: Bool? = true
 
     static let zoomLevels: [CGFloat] = [1.5, 2, 3, 4, 6]
     static func zoomLabel(_ value: CGFloat) -> String { "\(value.formatted())×" }
@@ -44,10 +46,73 @@ struct LoupeSettings: View {
         })) {
             ForEach(Loupe.zoomLevels, id: \.self) { Text(Loupe.zoomLabel($0)).tag($0) }
         }
+        Toggle("Show source arrow", isOn: Binding(get: { document.activeLoupeArrow }, set: document.setLoupeArrow))
+    }
+}
+
+struct LoupeGeometry {
+    let frame: CGRect
+    let arrow: ArrowGeometry?
+    let labelFont: DrawingFont
+    let labelBounds: CGRect
+    let labelRect: CGRect
+    let labelScale: CGFloat
+    let bounds: CGRect
+
+    init?(_ mark: Mark, imageSize: CGSize?) {
+        guard let lens = mark.loupe, let center = mark.points.first else { return nil }
+        frame = lens.frame(at: center)
+        arrow = mark.sourceArrow
+        labelFont = .systemFont(ofSize: mark.fontSize, weight: .semibold)
+        if mark.text.isEmpty {
+            labelBounds = .null
+            labelRect = .null
+            labelScale = 1
+        } else {
+            let metrics = LabelMetrics(mark, font: labelFont, imageSize: imageSize)
+            labelScale = metrics.scale
+            let box = metrics.box
+            // Keep the caption above the lens unless the source or connector crosses it.
+            let gap = mark.width / 2 + 14
+            let above = CGRect(x: center.x - box.width / 2, y: frame.minY - gap - box.height,
+                               width: box.width, height: box.height)
+            let clearance = above.insetBy(dx: -max(mark.width * 2, 6), dy: -6)
+            let rise = center.y - lens.source.y
+            let crosses = rise > 0 && lens.source.y <= clearance.maxY
+                && abs(lens.source.x - center.x) * (center.y - clearance.maxY) <= clearance.width / 2 * rise
+            labelBounds = crosses || clearance.intersects(lens.sourceFrame)
+                ? CGRect(x: above.minX, y: frame.maxY + gap, width: box.width, height: box.height)
+                : above
+            labelRect = labelBounds.insetBy(dx: metrics.padding.width * labelScale / 2,
+                                           dy: metrics.padding.height * labelScale / 2)
+        }
+        bounds = frame.insetBy(dx: -mark.width/2, dy: -mark.width/2)
+            .union(arrow?.bounds ?? .null).union(labelBounds)
     }
 }
 
 extension Mark {
+    var sourceArrow: ArrowGeometry? {
+        guard let loupe, loupe.showsArrow == true, let center = points.first else { return nil }
+        let dx = loupe.source.x - center.x, dy = loupe.source.y - center.y
+        // Intersect the ray with the actual rim so the head fits the exposed length.
+        let radius = loupe.diameter / 2
+        guard radius > 0 else { return nil }
+        let distance = loupe.shape == .circle ? hypot(dx, dy) / radius : max(abs(dx) * 2 / bounds.width, abs(dy) / radius)
+        guard distance > 1 else { return nil }
+        let fraction = 1 / distance
+        let rim = CGPoint(x: center.x + dx * fraction, y: center.y + dy * fraction)
+        return ArrowGeometry(Mark(tool: .arrow, points: [rim, loupe.source], color: color, width: width))
+    }
+
+    func hitsLoupe(_ point: CGPoint, imageSize: CGSize, tolerance: CGFloat) -> Bool {
+        guard let layout = LoupeGeometry(self, imageSize: imageSize) else { return false }
+        if containsLens(point) || layout.labelBounds.contains(point) { return true }
+        guard let arrow = layout.arrow else { return false }
+        return hypot(point.x-arrow.end.x, point.y-arrow.end.y) <= tolerance
+            || arrow.contains(point, minimumTolerance: tolerance * 0.6)
+    }
+
     func containsLens(_ point: CGPoint) -> Bool {
         guard let loupe else { return false }
         return loupe.path(in: bounds).contains(point)
@@ -60,9 +125,14 @@ extension Mark {
         return CGPoint(x: bounds.midX + bounds.width * fraction / 2, y: bounds.midY + bounds.height * fraction / 2)
     }
 
-    func lensHandle(at point: CGPoint, tolerance: CGFloat) -> LensHandle? {
+    func lensHandle(at point: CGPoint, tolerance: CGFloat, selected: Bool = true) -> LensHandle? {
         guard let loupe else { return nil }
-        if hypot(point.x-resizePoint.x, point.y-resizePoint.y) <= tolerance { return .resize }
+        let resizeDistance = hypot(point.x-resizePoint.x, point.y-resizePoint.y)
+        let tipDistance = hypot(point.x-loupe.source.x, point.y-loupe.source.y)
+        if tipDistance <= tolerance, (!selected || tipDistance < resizeDistance),
+           !containsLens(point), sourceArrow != nil { return .source }
+        guard selected else { return nil }
+        if resizeDistance <= min(tolerance, loupe.diameter * 0.35) { return .resize }
         if !bounds.intersects(loupe.sourceFrame), loupe.path(in: loupe.sourceFrame).contains(point) { return .source }
         return nil
     }

@@ -60,18 +60,15 @@ struct ArrowGeometry {
         head.close()
         labelFont = .systemFont(ofSize: mark.fontSize, weight: .semibold)
         if mark.text.isEmpty { labelRect = .null; labelBounds = .null; labelScale = 1; labelAngle = 0; return }
-        let size = (mark.text as NSString).size(withAttributes: [.font: labelFont])
-        let padding = mark.textBackground ? CGSize(width: 12, height: 8) : .zero
+        let metrics = LabelMetrics(mark, font: labelFont, imageSize: imageSize)
+        let padding = metrics.padding, scale = metrics.scale, box = metrics.box
+        labelScale = scale
         // Past a photo edge, move the label's placement limits along with the tail.
         let labelArea = imageSize.map { size in
             CGRect(x: start.x - min(max(0, start.x), size.width),
                    y: start.y - min(max(0, start.y), size.height),
                    width: size.width, height: size.height)
         }
-        let natural = CGSize(width: size.width + padding.width, height: size.height + padding.height)
-        let scale = imageSize.map { min(1, $0.width / max(1, natural.width + 8), $0.height / max(1, natural.height + 8)) } ?? 1
-        labelScale = scale
-        let box = CGSize(width: natural.width * scale, height: natural.height * scale)
         if let offset = mark.arrowLabelOffset {
             labelAngle = 0
             var origin = CGPoint(x: start.x+offset.x, y: start.y+offset.y)
@@ -143,5 +140,20 @@ struct ArrowGeometry {
         let dx = end.x-start.x, dy = end.y-start.y
         let offsetX = point.x-(start.x+end.x)/2, offsetY = point.y-(start.y+end.y)/2
         return min(0.75, max(-0.75, (offsetY*dx-offsetX*dy)/(dx*dx+dy*dy)))
+    }
+}
+
+/// Measure arrow and loupe labels with the same padding and fit limits.
+struct LabelMetrics {
+    let padding: CGSize
+    let scale: CGFloat
+    let box: CGSize
+
+    init(_ mark: Mark, font: DrawingFont, imageSize: CGSize?) {
+        let size = (mark.text as NSString).size(withAttributes: [.font: font])
+        padding = mark.textBackground ? CGSize(width: 12, height: 8) : .zero
+        let natural = CGSize(width: size.width + padding.width, height: size.height + padding.height)
+        scale = imageSize.map { min(1, $0.width / max(1, natural.width + 8), $0.height / max(1, natural.height + 8)) } ?? 1
+        box = CGSize(width: natural.width * scale, height: natural.height * scale)
     }
 }

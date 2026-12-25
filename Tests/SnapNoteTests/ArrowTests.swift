@@ -63,7 +63,7 @@ final class ArrowTests: XCTestCase {
     func testDrawingAndBendingRemainOneUndoStepEach() throws {
         let doc = Document()
         doc.load(NSImage(size: CGSize(width: 800,height: 600)))
-        doc.setArrowLabel("Too big")
+        doc.setLabel("Too big")
         let canvas = AnnotationCanvas(document: doc)
         let window = NSWindow(contentRect: CGRect(x: 0,y: 0,width: 800,height: 600), styleMask: [.titled], backing: .buffered, defer: false)
         window.contentView = canvas
@@ -84,7 +84,7 @@ final class ArrowTests: XCTestCase {
         doc.undo(); XCTAssertTrue(doc.marks.isEmpty)
         doc.redo(); doc.redo(); XCTAssertEqual(doc.marks[0].bend,0.25,accuracy: 0.001)
         doc.selected = doc.marks[0].id
-        doc.setArrowLabel("Remove"); doc.setArrowBend(-0.25)
+        doc.setLabel("Remove"); doc.setArrowBend(-0.25)
         XCTAssertEqual(doc.marks[0].text,"Remove")
         XCTAssertEqual(doc.marks[0].bend,-0.25)
         doc.undo(); XCTAssertEqual(doc.marks[0].bend,0.25,accuracy: 0.001)
@@ -112,7 +112,7 @@ final class ArrowTests: XCTestCase {
         XCTAssertEqual(doc.marks[0].points,[CGPoint(x: 150,y: 150),CGPoint(x: 650,y: 200)])
         XCTAssertEqual(doc.marks[0].text,"Move")
         XCTAssertEqual(doc.marks[0].bend,0.25)
-        doc.setStrokeWidth(11); doc.setArrowFontSize(24)
+        doc.setStrokeWidth(11); doc.setLabelSize(24)
         XCTAssertEqual(doc.marks[0].width,11)
         XCTAssertEqual(doc.marks[0].fontSize,24)
         doc.undo(); doc.undo(); doc.undo(); doc.undo()

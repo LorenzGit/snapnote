@@ -57,7 +57,7 @@ struct StylePanel: View {
                     Section {
                         LoupeSettings(document: doc)
                     } header: { Text("Loupe") } footer: {
-                        Text("Drag the lens to move it, its handle to resize it, or the dashed source area to change the detail.")
+                        Text("Drag the lens to move it or the round handle to resize it. Drag the arrow tip or dashed area to magnify a different detail.")
                     }
                 }
                 Section("Ink") {
@@ -82,18 +82,18 @@ struct StylePanel: View {
                         ForEach(doc.sizeChoices, id: \.self) { Text("\(Int($0))").tag($0) }
                     }.pickerStyle(.segmented)
                 }
-                if active == .arrow {
-                    Section("Arrow label") {
-                        let label = doc.selectedArrow?.text ?? doc.arrowLabel
+                if active == .arrow || active == .loupe {
+                    Section(active == .loupe ? "Loupe label" : "Arrow label") {
+                        let label = doc.activeLabel
                         Menu {
-                            Button("None") { doc.setArrowLabel("") }
-                            ForEach(Document.arrowPresets, id: \.self) { preset in Button(preset) { doc.setArrowLabel(preset) } }
+                            Button("None") { doc.setLabel("") }
+                            ForEach(Document.arrowPresets, id: \.self) { preset in Button(preset) { doc.setLabel(preset) } }
                             Button("Custom label…") { customLabel = true }
                         } label: { LabeledContent("Label", value: label.isEmpty ? "None" : label) }
-                        Picker("Label size", selection: Binding(get: { doc.selectedArrow?.fontSize ?? doc.arrowFontSize }, set: doc.setArrowFontSize)) {
+                        Picker("Label size", selection: Binding(get: { doc.activeLabelSize }, set: doc.setLabelSize)) {
                             ForEach([12,16,20,24,32], id: \.self) { Text("\($0) pt").tag(CGFloat($0)) }
                         }
-                        Toggle("Black background", isOn: Binding(get: { doc.activeArrowTextBackground }, set: doc.setArrowTextBackground))
+                        Toggle("Black background", isOn: Binding(get: { doc.activeLabelBackground }, set: doc.setLabelBackground))
                     }
                 }
                 if active == .guide {
@@ -114,9 +114,9 @@ struct StylePanel: View {
             .navigationTitle("\(active == .select ? "Ink" : active.rawValue) style").navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
             .sheet(isPresented: $customLabel) {
-                TextPanel(title: "Arrow label", value: doc.selectedArrow?.text ?? doc.arrowLabel,
-                          placeholder: "Add a label", allowsEmpty: true, apply: doc.setArrowLabel)
+                TextPanel(title: active == .loupe ? "Loupe label" : "Arrow label", value: doc.activeLabel,
+                          placeholder: "Add a label", allowsEmpty: true, apply: doc.setLabel)
             }
-        }.presentationDetents([.medium, .large]).presentationDragIndicator(.visible)
+        }.presentationDetents(active == .loupe ? [.large] : [.medium, .large]).presentationDragIndicator(.visible)
     }
 }

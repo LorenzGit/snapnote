@@ -76,6 +76,10 @@ final class MobileImageTests: XCTestCase {
         mark.points = [center]
         mark.loupe?.shape = .rectangle
         mark.loupe?.zoom = 3
+        mark.loupe?.showsArrow = true
+        mark.text = "Detail"
+        mark.fontSize = 20
+        mark.textBackground = true
         doc.commit([mark])
         try session.save()
         let folder = try XCTUnwrap(session.folder)
@@ -83,6 +87,10 @@ final class MobileImageTests: XCTestCase {
         let reopened = try DraftSession(folder: folder).document
         XCTAssertEqual(reopened.marks.first?.loupe, mark.loupe)
         XCTAssertEqual(reopened.marks.first?.points, [center])
+        XCTAssertEqual(reopened.marks.first?.sourceArrow?.end, CGPoint(x: 40, y: 27))
+        XCTAssertEqual(reopened.marks.first?.text, "Detail")
+        XCTAssertEqual(reopened.marks.first?.fontSize, 20)
+        XCTAssertEqual(reopened.marks.first?.textBackground, true)
         let paper = reopened.paperBounds
         XCTAssertGreaterThan(paper.width, size.width)
         XCTAssertGreaterThan(paper.height, size.height)

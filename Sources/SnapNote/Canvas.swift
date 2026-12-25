@@ -100,7 +100,8 @@ final class AnnotationCanvas: NSView, NSTextFieldDelegate {
             if let mark = document.selectedMark, let handle = mark.lensHandle(at: p, tolerance: 8/zoom) {
                 lensHandle = handle; moving = mark; draft = mark; dragOrigin = p; return
             }
-            if document.tool == .loupe, let lens = document.marks.last(where: { $0.containsLens(p) }) {
+            if document.tool == .loupe, let lens = document.marks.last(where: { $0.hitsLoupe(p, imageSize: image.size, tolerance: 8/zoom) }) {
+                lensHandle = lens.lensHandle(at: p, tolerance: 8/zoom, selected: false)
                 document.selected = lens.id; moving = lens; draft = lens; dragOrigin = p
                 needsDisplay = true; return
             }
@@ -130,10 +131,11 @@ final class AnnotationCanvas: NSView, NSTextFieldDelegate {
         }
         if document.tool == .select {
             let hit = document.marks.last { mark in
-                if mark.loupe != nil { return mark.containsLens(p) }
+                if mark.loupe != nil { return mark.hitsLoupe(p, imageSize: image.size, tolerance: 8/zoom) }
                 if let size = document.image?.size, let guide = GuideGeometry(mark, imageSize: size) { return guide.contains(p, tolerance: max(8/zoom, mark.width)) }
                 return ArrowGeometry(mark, imageSize: document.image?.size)?.contains(p) ?? mark.bounds.contains(p)
             }
+            lensHandle = hit?.lensHandle(at: p, tolerance: 8/zoom, selected: false)
             document.selected = hit?.id
             if event.clickCount == 2, let hit, hit.tool == .text { beginText(hit); return }
             moving = hit; draft = hit; dragOrigin = p

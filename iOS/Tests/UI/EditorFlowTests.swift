@@ -2,6 +2,67 @@ import XCTest
 
 final class EditorFlowTests: XCTestCase {
     #if targetEnvironment(simulator)
+    func testLoupeSourceAndLabel() throws {
+        XCUIDevice.shared.orientation = .portrait
+        let app = XCUIApplication()
+        app.launch()
+        let sample = app.buttons["Try the sample"]
+        if !sample.exists { app.buttons["Open image"].tap() }
+        sample.tap()
+        let canvas = app.descendants(matching: .any)["canvas"].firstMatch
+        XCTAssertTrue(canvas.waitForExistence(timeout: 5))
+        func point(_ x: CGFloat, _ y: CGFloat) -> XCUICoordinate {
+            canvas.coordinate(withNormalizedOffset: CGVector(dx: x, dy: y))
+        }
+        func capture(_ name: String) {
+            let shot = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+            shot.name = name
+            shot.lifetime = .keepAlways
+            add(shot)
+        }
+        app.buttons["Loupe"].tap()
+        let source = point(0.30, 0.54)
+        source.press(forDuration: 0.1, thenDragTo: point(0.69, 0.53))
+        XCTAssertEqual(canvas.value as? String, "1 annotations")
+        app.buttons["Style"].tap()
+        let arrow = app.switches["Show source arrow"].firstMatch
+        XCTAssertTrue(arrow.waitForExistence(timeout: 4))
+        func toggle(_ control: XCUIElement) {
+            // SwiftUI exposes the whole row as a switch. Tap the trailing control.
+            control.coordinate(withNormalizedOffset: CGVector(dx: 1, dy: 0.5))
+                .withOffset(CGVector(dx: -28, dy: 0)).tap()
+        }
+        if arrow.value as? String != "1" { toggle(arrow) }
+        XCTAssertEqual(arrow.value as? String, "1")
+        capture("Loupe style")
+        app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Label'")).firstMatch.tap()
+        app.buttons["Custom label…"].tap()
+        app.descendants(matching: .any)["annotationField"].firstMatch.typeText("Detail")
+        app.buttons["Apply"].tap()
+        let background = app.switches["Black background"].firstMatch
+        toggle(background)
+        XCTAssertEqual(background.value as? String, "1")
+        app.buttons["Done"].tap()
+        capture("Labeled lens")
+        source.press(forDuration: 0.1, thenDragTo: point(0.43, 0.48))
+        XCTAssertEqual(canvas.value as? String, "1 annotations")
+        capture("Moved source")
+        app.buttons["Style"].tap()
+        toggle(arrow)
+        XCTAssertEqual(arrow.value as? String, "0")
+        app.buttons["Done"].tap()
+        capture("Hidden source arrow")
+        app.buttons["Undo"].tap()
+        XCTAssertEqual(canvas.value as? String, "1 annotations")
+        point(0.69, 0.53).tap() // Undo clears selection.
+        app.buttons["Style"].tap()
+        XCTAssertEqual(arrow.value as? String, "1")
+        toggle(background)
+        XCTAssertEqual(background.value as? String, "0")
+        app.buttons["Done"].tap()
+        capture("Plain label")
+    }
+
     func testCloseFromShareAction() throws {
         XCUIDevice.shared.orientation = .portrait
         let app = XCUIApplication()

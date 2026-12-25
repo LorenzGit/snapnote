@@ -294,20 +294,22 @@ final class ImageSurface: UIView, UIGestureRecognizerDelegate {
             return
         }
         if document.tool == .select || document.tool == .loupe, let mark = document.selectedMark,
-           let handle = mark.lensHandle(at: p, tolerance: 12/scale) {
+           let handle = mark.lensHandle(at: p, tolerance: 21/scale) {
             lensHandle = handle; original = mark; draft = mark; return
         }
-        if document.tool == .loupe, let lens = document.marks.last(where: { $0.containsLens(p) }) {
+        if document.tool == .loupe, let lens = document.marks.last(where: { $0.hitsLoupe(p, imageSize: size, tolerance: 21/scale) }) {
+            lensHandle = lens.lensHandle(at: p, tolerance: 21/scale, selected: false)
             document.selected = lens.id; original = lens; draft = lens; setNeedsDisplay(); return
         }
         if document.tool == .loupe && !CGRect(origin: .zero, size: size).contains(p) { clearDrag(); return }
         if document.tool == .select {
             let hit = document.marks.last { mark in
-                if mark.loupe != nil { return mark.containsLens(p) }
+                if mark.loupe != nil { return mark.hitsLoupe(p, imageSize: size, tolerance: 21/scale) }
                 if let guide = GuideGeometry(mark, imageSize: size) { return guide.contains(p, tolerance: 14/scale) }
                 if let arrow = ArrowGeometry(mark, imageSize: size) { return arrow.contains(p, minimumTolerance: 14/scale) }
                 return mark.bounds.insetBy(dx: -6/scale, dy: -6/scale).contains(p)
             }
+            lensHandle = hit?.lensHandle(at: p, tolerance: 21/scale, selected: false)
             document.selected = hit?.id
             original = hit
             draft = hit

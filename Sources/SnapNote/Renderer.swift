@@ -9,14 +9,14 @@ enum Renderer {
     static func paperBounds(imageSize: CGSize, marks: [Mark]) -> CGRect {
         let original = CGRect(origin: .zero, size: imageSize)
         return marks.reduce(original) { paper, mark in
-            guard let first = mark.points.first else { return paper }
+            guard !mark.points.isEmpty else { return paper }
             let ink: CGRect
             let padding = mark.width / 2 + 5 // Stroke radius and soft shadow.
             switch mark.tool {
             case .select: return paper
             case .loupe:
-                guard let lens = mark.loupe else { return paper }
-                ink = lens.frame(at: first).insetBy(dx: -padding, dy: -padding)
+                guard let layout = LoupeGeometry(mark, imageSize: imageSize) else { return paper }
+                ink = layout.bounds.insetBy(dx: -5, dy: -5)
             case .text:
                 guard !mark.text.isEmpty else { return paper }
                 ink = mark.bounds
@@ -78,10 +78,12 @@ enum Renderer {
         path.lineJoinStyle = .round
         switch mark.tool {
         case .loupe:
-            guard let lens = mark.loupe, let source else { return }
-            let frame = lens.frame(at: start)
+            guard let lens = mark.loupe, let source, let layout = LoupeGeometry(mark, imageSize: imageSize) else { return }
+            let frame = layout.frame
             let path = lens.path(in: frame)
-            context.beginTransparencyLayer(in: frame.insetBy(dx: -mark.width, dy: -mark.width), auxiliaryInfo: nil)
+            context.beginTransparencyLayer(in: layout.bounds.insetBy(dx: -2, dy: -2), auxiliaryInfo: nil)
+            layout.arrow?.shaft.stroke()
+            layout.arrow?.head.fill()
             context.saveGState()
             context.addPath(path)
             context.clip()
@@ -95,6 +97,8 @@ enum Renderer {
             context.setLineWidth(mark.width)
             context.addPath(path)
             context.strokePath()
+            drawLabel(mark, in: context, bounds: layout.labelBounds, rect: layout.labelRect,
+                      scale: layout.labelScale, font: layout.labelFont)
             context.endTransparencyLayer()
         case .pen:
             path.move(to: start)
@@ -110,16 +114,8 @@ enum Renderer {
             defer { context.endTransparencyLayer() }
             arrow.shaft.stroke()
             arrow.head.fill()
-            if !mark.text.isEmpty {
-                if mark.textBackground { drawTextBackground(in: arrow.labelBounds) }
-                context.saveGState()
-                context.translateBy(x: arrow.labelRect.minX, y: arrow.labelRect.minY)
-                context.scaleBy(x: arrow.labelScale, y: arrow.labelScale)
-                (mark.text as NSString).draw(at: .zero, withAttributes: [
-                    .font: arrow.labelFont, .foregroundColor: mark.color
-                ])
-                context.restoreGState()
-            }
+            drawLabel(mark, in: context, bounds: arrow.labelBounds, rect: arrow.labelRect,
+                      scale: arrow.labelScale, font: arrow.labelFont)
         case .rectangle, .ellipse:
             guard let end = mark.points.last else { return }
             let rect = CGRect(x: min(start.x,end.x), y: min(start.y,end.y), width: abs(end.x-start.x), height: abs(end.y-start.y))
@@ -152,6 +148,17 @@ enum Renderer {
         #else
         return NSGraphicsContext.current?.cgContext
         #endif
+    }
+
+    private static func drawLabel(_ mark: Mark, in context: CGContext, bounds: CGRect, rect: CGRect,
+                                  scale: CGFloat, font: DrawingFont) {
+        guard !mark.text.isEmpty else { return }
+        context.saveGState()
+        defer { context.restoreGState() }
+        if mark.textBackground { drawTextBackground(in: bounds) }
+        context.translateBy(x: rect.minX, y: rect.minY)
+        context.scaleBy(x: scale, y: scale)
+        (mark.text as NSString).draw(at: .zero, withAttributes: [.font: font, .foregroundColor: mark.color])
     }
 
     private static func drawTextBackground(in rect: CGRect) {

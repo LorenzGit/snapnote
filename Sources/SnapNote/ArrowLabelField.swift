@@ -3,6 +3,7 @@ import SwiftUI
 struct ArrowLabelField: NSViewRepresentable {
     @Binding var text: String
     var onSubmit: () -> Void
+    var title = "Arrow label"
 
     func makeCoordinator() -> Coordinator { Coordinator(self) }
 
@@ -17,8 +18,8 @@ struct ArrowLabelField: NSViewRepresentable {
         field.cell?.wraps = false
         field.cell?.isScrollable = true
         field.delegate = context.coordinator
-        field.setAccessibilityLabel("Custom arrow label")
-        field.toolTip = "Type your own arrow label · Shift+Return: new line · Return: apply"
+        field.setAccessibilityLabel("Custom \(title.lowercased())")
+        field.toolTip = "Type your own label · Shift+Return: new line · Return: apply"
         DispatchQueue.main.async { [weak field] in
             guard let field else { return }
             field.window?.makeFirstResponder(field)

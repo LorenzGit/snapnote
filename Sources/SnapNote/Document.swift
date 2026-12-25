@@ -134,6 +134,14 @@ final class Document: ObservableObject {
         let saved = CGFloat(preferences.double(forKey: "loupeZoom"))
         return Loupe.zoomLevels.contains(saved) ? saved : 2
     }()
+    @Published private(set) var loupeArrow = preferences.object(forKey: "loupeArrow") as? Bool ?? true
+    @Published private(set) var loupeLabel = ""
+    @Published private(set) var loupeFontSize: CGFloat = 32
+    @Published private(set) var loupeTextBackground = false
+    var activeLoupeArrow: Bool {
+        guard let lens = selectedMark?.loupe else { return loupeArrow }
+        return lens.showsArrow == true
+    }
     var activeLoupeShape: LoupeShape { selectedMark?.loupe?.shape ?? loupeShape }
     var activeLoupeZoom: CGFloat { selectedMark?.loupe?.zoom ?? loupeZoom }
     private var cachedPaper: CGRect?
@@ -165,11 +173,20 @@ final class Document: ObservableObject {
         commit(marks.map { $0.id == mark.id ? mark : $0 })
     }
 
+    func setLoupeArrow(_ enabled: Bool) {
+        loupeArrow = enabled
+        Self.preferences.set(enabled, forKey: "loupeArrow")
+        guard var mark = selectedMark, mark.loupe != nil, activeLoupeArrow != enabled else { return }
+        mark.loupe?.showsArrow = enabled
+        commit(marks.map { $0.id == mark.id ? mark : $0 })
+    }
+
     func makeLoupe(at point: CGPoint) -> Mark {
         let size = image?.size ?? .zero
         return Mark(tool: .loupe, points: [point], color: color, width: width,
+                    text: loupeLabel, fontSize: loupeFontSize, textBackground: loupeTextBackground,
                     loupe: Loupe(source: point, diameter: min(size.width, size.height) * 0.30,
-                                 shape: loupeShape, zoom: loupeZoom))
+                                 shape: loupeShape, zoom: loupeZoom, showsArrow: loupeArrow))
     }
 
     func load(_ image: DrawingImage) {
@@ -261,19 +278,37 @@ final class Document: ObservableObject {
     var selectedArrow: Mark? { marks.first { $0.id == selected && $0.tool == .arrow } }
 
     var activeTextBackground: Bool { editingText?.textBackground ?? (selectedMark?.tool == .text ? selectedMark?.textBackground : nil) ?? textBackground }
-    var activeArrowTextBackground: Bool { selectedArrow?.textBackground ?? arrowTextBackground }
+
+    var labelingLoupe: Bool { (selectedMark?.tool ?? tool) == .loupe }
+    var activeLabel: String { selectedMark?.text ?? (labelingLoupe ? loupeLabel : arrowLabel) }
+    var activeLabelSize: CGFloat { selectedMark?.fontSize ?? (labelingLoupe ? loupeFontSize : arrowFontSize) }
+    var activeLabelBackground: Bool { selectedMark?.textBackground ?? (labelingLoupe ? loupeTextBackground : arrowTextBackground) }
+
+    private func updateLabel<Value: Equatable>(_ key: WritableKeyPath<Mark, Value>, to value: Value) {
+        guard var mark = selectedMark, mark.tool == .arrow || mark.tool == .loupe, mark[keyPath: key] != value else { return }
+        mark[keyPath: key] = value
+        commit(marks.map { $0.id == mark.id ? mark : $0 })
+    }
+
+    func setLabel(_ text: String) {
+        if labelingLoupe { loupeLabel = text } else { arrowLabel = text }
+        updateLabel(\.text, to: text)
+    }
+
+    func setLabelSize(_ size: CGFloat) {
+        if labelingLoupe { loupeFontSize = size } else { arrowFontSize = size }
+        updateLabel(\.fontSize, to: size)
+    }
+
+    func setLabelBackground(_ enabled: Bool) {
+        if labelingLoupe { loupeTextBackground = enabled } else { arrowTextBackground = enabled }
+        updateLabel(\.textBackground, to: enabled)
+    }
 
     func setTextBackground(_ enabled: Bool) {
         textBackground = enabled
         if editingText != nil { editingText?.textBackground = enabled; return }
         guard var mark = selectedMark, mark.tool == .text, mark.textBackground != enabled else { return }
-        mark.textBackground = enabled
-        commit(marks.map { $0.id == mark.id ? mark : $0 })
-    }
-
-    func setArrowTextBackground(_ enabled: Bool) {
-        arrowTextBackground = enabled
-        guard var mark = selectedArrow, mark.textBackground != enabled else { return }
         mark.textBackground = enabled
         commit(marks.map { $0.id == mark.id ? mark : $0 })
     }
@@ -301,21 +336,6 @@ final class Document: ObservableObject {
         self.width = width
         guard var mark = marks.first(where: { $0.id == selected }), mark.tool != .text, mark.width != width else { return }
         mark.width = width
-        commit(marks.map { $0.id == mark.id ? mark : $0 })
-    }
-
-    func setArrowFontSize(_ size: CGFloat) {
-        arrowFontSize = size
-        guard var mark = selectedArrow, mark.fontSize != size else { return }
-        mark.fontSize = size
-        commit(marks.map { $0.id == mark.id ? mark : $0 })
-    }
-
-    func setArrowLabel(_ label: String) {
-        arrowLabel = label
-        if selectedArrow == nil { tool = .arrow; selected = nil }
-        guard var mark = selectedArrow, mark.text != label else { return }
-        mark.text = label
         commit(marks.map { $0.id == mark.id ? mark : $0 })
     }
 

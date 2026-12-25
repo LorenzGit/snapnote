@@ -222,8 +222,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
             if document.editingText != nil || document.selectedMark?.tool == .text || document.tool == .text {
                 document.setTextBackground(!document.activeTextBackground); return nil
             }
-            if document.selectedArrow != nil || document.tool == .arrow {
-                document.setArrowTextBackground(!document.activeArrowTextBackground); return nil
+            if document.labelingLoupe || document.selectedArrow != nil || document.tool == .arrow {
+                document.setLabelBackground(!document.activeLabelBackground); return nil
             }
         }
         if arrowLabelPopoverOpen { return event }

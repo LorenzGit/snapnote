@@ -3,6 +3,90 @@ import XCTest
 @testable import SnapNote
 
 final class LoupeTests: XCTestCase {
+    func testSourceArrowAndLabelExport() throws {
+        _ = NSApplication.shared
+        let image = NSImage(size: CGSize(width: 400, height: 240), flipped: true) { rect in
+            NSColor.white.setFill()
+            rect.fill()
+            NSColor.blue.setFill()
+            CGRect(x: 50, y: 110, width: 20, height: 20).fill()
+            return true
+        }
+        let doc = Document()
+        doc.load(image)
+        doc.tool = .loupe
+        let source = CGPoint(x: 60, y: 120)
+        let center = CGPoint(x: 260, y: 120)
+        var mark = doc.makeLoupe(at: source)
+        mark.loupe?.showsArrow = true
+        mark.color = .red
+        XCTAssertNil(mark.sourceArrow)
+        mark.points = [center]
+        for shape in LoupeShape.allCases {
+            mark.loupe?.shape = shape
+            let arrow = try XCTUnwrap(mark.sourceArrow)
+            XCTAssertEqual(arrow.start.x, mark.bounds.minX, accuracy: 0.01)
+            XCTAssertEqual(arrow.end, source)
+            XCTAssertEqual(mark.lensHandle(at: source, tolerance: 8, selected: false), .source)
+        }
+        doc.commit([mark])
+        doc.selected = mark.id
+        doc.setLabel("A detail")
+        doc.setLabelSize(24)
+        doc.setLabelBackground(true)
+        XCTAssertEqual(doc.arrowLabel, "")
+        XCTAssertFalse(doc.arrowTextBackground)
+        XCTAssertEqual(doc.makeLoupe(at: source).text, "A detail")
+        let labeled = try XCTUnwrap(doc.selectedMark)
+        let layout = try XCTUnwrap(LoupeGeometry(labeled, imageSize: image.size))
+        let label = CGPoint(x: layout.labelBounds.minX + 2, y: layout.labelBounds.midY)
+        XCTAssertTrue(labeled.hitsLoupe(label, imageSize: image.size, tolerance: 8))
+        XCTAssertFalse(layout.labelBounds.intersects(labeled.bounds))
+        func pixel(_ point: CGPoint, on mark: Mark) throws -> NSColor {
+            let data = try Renderer.export(image: image, marks: [mark], blurb: "", scale: 1)
+            let bitmap = try XCTUnwrap(NSBitmapImageRep(data: data))
+            return try XCTUnwrap(bitmap.colorAt(x: Int(point.x), y: Int(point.y))?.usingColorSpace(.deviceRGB))
+        }
+        XCTAssertLessThan(try pixel(label, on: labeled).redComponent, 0.1)
+        let shaft = CGPoint(x: 150, y: 120)
+        XCTAssertLessThan(try pixel(shaft, on: labeled).greenComponent, 0.25)
+        XCTAssertLessThan(try pixel(center, on: labeled).redComponent, 0.1)
+        let moved = labeled.draggingLensHandle(.source, from: source, to: CGPoint(x: 100, y: 120), imageSize: image.size)
+        XCTAssertEqual(moved.points, [center])
+        XCTAssertEqual(moved.sourceArrow?.end, CGPoint(x: 100, y: 120))
+        XCTAssertGreaterThan(try pixel(center, on: moved).redComponent, 0.9)
+        doc.undo()
+        var plain = doc.marks[0]
+        XCTAssertFalse(plain.textBackground)
+        plain.loupe?.showsArrow = false
+        XCTAssertNil(plain.sourceArrow)
+        XCTAssertEqual(plain.lensHandle(at: source, tolerance: 8), .source)
+        XCTAssertGreaterThan(try pixel(shaft, on: plain).greenComponent, 0.9)
+        XCTAssertGreaterThan(try pixel(label, on: plain).redComponent, 0.9)
+    }
+
+    func testSmallLensRetainsMoveTargetAndCaptionClearsSource() throws {
+        let center = CGPoint(x: 200, y: 200)
+        let lens = Loupe(source: CGPoint(x: 80, y: 201), diameter: 30, shape: .circle, zoom: 2)
+        var mark = Mark(tool: .loupe, points: [center], color: .red, width: 4, text: "Detail", loupe: lens)
+        XCTAssertNil(mark.lensHandle(at: center, tolerance: 21))
+        let size = CGSize(width: 400, height: 400)
+        let above = try XCTUnwrap(LoupeGeometry(mark, imageSize: size)).labelBounds
+        XCTAssertLessThan(above.maxY, mark.bounds.minY)
+        mark.loupe?.source.y = 199
+        XCTAssertEqual(try XCTUnwrap(LoupeGeometry(mark, imageSize: size)).labelBounds, above)
+        mark.loupe?.source = CGPoint(x: center.x, y: 20)
+        let below = try XCTUnwrap(LoupeGeometry(mark, imageSize: size)).labelBounds
+        XCTAssertGreaterThan(below.minY, mark.bounds.maxY)
+    }
+
+    func testLegacyLoupeKeepsArrowHidden() throws {
+        let legacy = #"{"source":[10,20],"diameter":100,"shape":"Circle","zoom":2}"#
+        let lens = try JSONDecoder().decode(Loupe.self, from: Data(legacy.utf8))
+        let mark = Mark(tool: .loupe, points: [CGPoint(x: 200, y: 150)], color: .red, width: 4, loupe: lens)
+        XCTAssertNil(mark.sourceArrow)
+    }
+
     func testMovingLensBeyondTopLeftPreservesSourceAndUndo() throws {
         _ = NSApplication.shared
         let size = CGSize(width: 400, height: 220)
