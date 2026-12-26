@@ -82,6 +82,18 @@ struct Mark: Identifiable {
     var layer: ImageLayer?
     #endif
 
+    // Black ink can be grayscale or RGB after a draft round trip.
+    var textColor: InkColor {
+        guard textBackground else { return color }
+        #if os(iOS)
+        var brightness: CGFloat = 0
+        guard color.getHue(nil, saturation: nil, brightness: &brightness, alpha: nil) else { return color }
+        #else
+        guard let brightness = color.usingColorSpace(.sRGB)?.brightnessComponent else { return color }
+        #endif
+        return brightness == 0 ? .white : color
+    }
+
     var bounds: CGRect {
         guard let first = points.first else { return .zero }
         #if os(iOS)
@@ -120,10 +132,9 @@ final class Document: ObservableObject {
     @Published var arrowBend: CGFloat = 0
     @Published var guideAxis: GuideAxis = .vertical
     @Published var guidePercentage = true
-    @Published var textBackground = false
-    @Published var arrowTextBackground = false
+    @Published var textBackground = true
+    @Published var arrowTextBackground = true
     @Published var editingText: Mark?
-    static let arrowPresets = ["Move", "Too big", "Too small", "Center it", "Remove"]
     @Published var selected: UUID?
     @Published var status = "Ready when you are"
     @Published var capturing = false
@@ -152,7 +163,7 @@ final class Document: ObservableObject {
     @Published private(set) var loupeArrow = preferences.object(forKey: "loupeArrow") as? Bool ?? true
     @Published private(set) var loupeLabel = ""
     @Published private(set) var loupeFontSize: CGFloat = 32
-    @Published private(set) var loupeTextBackground = false
+    @Published private(set) var loupeTextBackground = true
     var activeLoupeArrow: Bool {
         guard let lens = selectedMark?.loupe else { return loupeArrow }
         return lens.showsArrow == true

@@ -27,17 +27,29 @@ final class TextBackgroundTests: XCTestCase {
 
     func testSelectedBackgroundChangesCanBeUndoneAndDefaultsAreSeparate() {
         let doc = Document()
-        let text = Mark(tool: .text, points: [.zero], color: .red, width: 4, text: "Text")
-        let arrow = Mark(tool: .arrow, points: [.zero, CGPoint(x: 100, y: 100)], color: .red, width: 4, text: "Move")
-        XCTAssertFalse(doc.textBackground); XCTAssertFalse(doc.arrowTextBackground)
+        XCTAssertTrue(doc.textBackground)
+        XCTAssertTrue(doc.arrowTextBackground)
+        XCTAssertTrue(doc.loupeTextBackground)
+        let text = Mark(tool: .text, points: [.zero], color: .red, width: 4, text: "Text", textBackground: doc.textBackground)
+        let arrow = Mark(tool: .arrow, points: [.zero, CGPoint(x: 100, y: 100)], color: .red, width: 4,
+                         text: "Move", textBackground: doc.arrowTextBackground)
         doc.commit([text, arrow]); doc.selected = text.id
-        doc.setTextBackground(true)
-        XCTAssertTrue(doc.marks[0].textBackground); XCTAssertFalse(doc.marks[1].textBackground)
-        XCTAssertFalse(doc.arrowTextBackground)
-        doc.selected = arrow.id; doc.setLabelBackground(true)
-        XCTAssertTrue(doc.marks[1].textBackground)
-        doc.undo(); XCTAssertFalse(doc.marks[1].textBackground)
-        doc.undo(); XCTAssertFalse(doc.marks[0].textBackground)
+        doc.setTextBackground(false)
+        XCTAssertFalse(doc.marks[0].textBackground); XCTAssertTrue(doc.marks[1].textBackground)
+        XCTAssertTrue(doc.arrowTextBackground)
+        doc.selected = arrow.id; doc.setLabelBackground(false)
+        XCTAssertFalse(doc.marks[1].textBackground)
+        XCTAssertTrue(doc.loupeTextBackground)
+        doc.undo(); XCTAssertTrue(doc.marks[1].textBackground)
+        doc.undo(); XCTAssertTrue(doc.marks[0].textBackground)
+    }
+
+    func testBlackInkStaysLegibleWithoutChangingTheStroke() {
+        var mark = Mark(tool: .arrow, points: [.zero], color: .black, width: 4, text: "Move", textBackground: true)
+        XCTAssertEqual(mark.textColor, .white)
+        XCTAssertEqual(mark.color, .black)
+        mark.textBackground = false
+        XCTAssertEqual(mark.textColor, .black)
     }
 
     func testShortcutTogglesWhileTypingWithoutCommittingText() throws {
@@ -64,6 +76,6 @@ final class TextBackgroundTests: XCTestCase {
         doc.undo(); XCTAssertTrue(doc.marks.isEmpty)
         app.arrowLabelPopoverOpen = true; doc.tool = .arrow
         XCTAssertNil(app.handleKey(key))
-        XCTAssertTrue(doc.arrowTextBackground)
+        XCTAssertFalse(doc.arrowTextBackground)
     }
 }

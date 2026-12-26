@@ -5,6 +5,16 @@ import UniformTypeIdentifiers
 @testable import SnapNote
 
 final class MobileImageTests: XCTestCase {
+    func testBlackLabelInkRemainsLegibleAfterDraftRoundTrip() throws {
+        let mark = Mark(tool: .arrow, points: [.zero, CGPoint(x: 80, y: 30)], color: .black,
+                        width: 4, text: "Move", textBackground: true)
+        XCTAssertEqual(mark.textColor, .white)
+        var reopened = try JSONDecoder().decode(Mark.self, from: JSONEncoder().encode(mark))
+        XCTAssertEqual(reopened.textColor, .white)
+        reopened.textBackground = false
+        XCTAssertEqual(reopened.textColor, reopened.color)
+    }
+
     func testIndependentImageLayersAndDraftAssets() throws {
         let format = UIGraphicsImageRendererFormat()
         format.scale = 1
@@ -166,7 +176,7 @@ final class MobileImageTests: XCTestCase {
         mark.loupe?.showsArrow = true
         mark.text = "Detail"
         mark.fontSize = 20
-        mark.textBackground = true
+        XCTAssertTrue(mark.textBackground)
         doc.commit([mark])
         try session.save()
         let folder = try XCTUnwrap(session.folder)
@@ -222,7 +232,7 @@ final class MobileImageTests: XCTestCase {
         XCTAssertEqual(image.size.height*image.scale, 1211, accuracy: 0.01)
         XCTAssertEqual(image.size.width*image.scale, 509, accuracy: 0.01)
         let arrow = Mark(tool: .arrow, points: [CGPoint(x: 40, y: 60), CGPoint(x: 90, y: 120)], color: .blue,
-                         width: 7, text: "Move\nhere", fontSize: 16, bend: 0.25, textBackground: true)
+                         width: 7, text: "Move\nhere", fontSize: 16, bend: 0.25, textBackground: false)
         doc.commit([arrow])
         doc.blurb = "Below the image"
         try draft.save()
@@ -232,7 +242,7 @@ final class MobileImageTests: XCTestCase {
         XCTAssertEqual(opened.marks.first?.id, arrow.id)
         XCTAssertEqual(opened.marks.first?.text, arrow.text)
         XCTAssertEqual(opened.marks.first?.bend, 0.25)
-        XCTAssertEqual(opened.marks.first?.textBackground, true)
+        XCTAssertEqual(opened.marks.first?.textBackground, false)
         XCTAssertEqual(opened.blurb, doc.blurb)
         let source = try XCTUnwrap(opened.image)
         let bounds = CGRect(origin: .zero, size: source.size)

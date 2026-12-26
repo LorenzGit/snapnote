@@ -41,10 +41,10 @@ final class ArrowTests: XCTestCase {
         XCTAssertEqual(moved.bend, mark.bend)
     }
 
-    func testEveryPresetAndCurvedShaftAreExported() throws {
+    func testCustomLabelsAndCurvedShaftAreExported() throws {
         let image = NSImage(size: CGSize(width: 600,height: 400))
         image.lockFocus(); NSColor.white.setFill(); CGRect(x: 0,y: 0,width: 600,height: 400).fill(); image.unlockFocus()
-        for label in Document.arrowPresets {
+        for label in ["Move", "Align edge", "Line 1\nLine 2"] {
             let mark = Mark(tool: .arrow, points: [CGPoint(x: 150,y: 100), CGPoint(x: 450,y: 100)], color: .red, width: 4, text: label, fontSize: 16, bend: 0.5)
             let geometry = try XCTUnwrap(ArrowGeometry(mark))
             let bitmap = try XCTUnwrap(NSBitmapImageRep(data: Renderer.export(image: image, marks: [mark], blurb: "", scale: 1)))
@@ -56,7 +56,7 @@ final class ArrowTests: XCTestCase {
                     if let c = bitmap.colorAt(x: x,y: y)?.usingColorSpace(.deviceRGB), c.greenComponent < 0.5 { labelPixels += 1 }
                 }
             }
-            XCTAssertGreaterThan(labelPixels, 40, "Preset text must render: \(label)")
+            XCTAssertGreaterThan(labelPixels, 40, "Label must render for \(label)")
         }
     }
 
@@ -73,6 +73,7 @@ final class ArrowTests: XCTestCase {
         canvas.mouseDown(with: event(.leftMouseDown,100,450))
         canvas.mouseDragged(with: event(.leftMouseDragged,500,450))
         canvas.mouseUp(with: event(.leftMouseUp,500,450))
+        XCTAssertEqual(doc.marks.first?.textBackground, true)
         XCTAssertEqual(doc.marks.count,1)
         XCTAssertEqual(doc.selectedArrow?.text,"Too big")
         canvas.mouseDown(with: event(.leftMouseDown,300,450))

@@ -36,10 +36,18 @@ struct StylePanel: View {
     @ObservedObject var doc: Document
     @Binding var constrain: Bool
     @Environment(\.dismiss) private var dismiss
-    @State private var customLabel = false
+    @State private var editingLabel = false
     var active: Tool { doc.selectedMark?.tool ?? doc.tool }
     let palette: [(String, UIColor)] = [("Red",.systemRed),("Orange",.systemOrange),("Green",.systemGreen),
         ("Blue",.systemBlue),("Purple",.systemPurple),("Black",.black),("White",.white)]
+
+    private var detents: Set<PresentationDetent> {
+        switch active {
+        case .loupe: return [.large]
+        case .arrow: return [.height(540), .large]
+        default: return [.medium, .large]
+        }
+    }
 
     var ink: UIColor { doc.selectedMark?.color ?? doc.color }
     func setInk(_ color: UIColor) {
@@ -85,11 +93,16 @@ struct StylePanel: View {
                 if active == .arrow || active == .loupe {
                     Section(active == .loupe ? "Loupe label" : "Arrow label") {
                         let label = doc.activeLabel
-                        Menu {
-                            Button("None") { doc.setLabel("") }
-                            ForEach(Document.arrowPresets, id: \.self) { preset in Button(preset) { doc.setLabel(preset) } }
-                            Button("Custom label…") { customLabel = true }
-                        } label: { LabeledContent("Label", value: label.isEmpty ? "None" : label) }
+                        Button { editingLabel = true } label: {
+                            HStack {
+                                Text(label.isEmpty ? "Add label" : "Edit label").layoutPriority(1)
+                                Spacer()
+                                Text(label).foregroundStyle(.secondary).lineLimit(1)
+                                Image(systemName: "pencil")
+                            }
+                        }
+                        .accessibilityLabel(label.isEmpty ? "Add label" : "Edit label")
+                        .accessibilityValue(label)
                         Picker("Label size", selection: Binding(get: { doc.activeLabelSize }, set: doc.setLabelSize)) {
                             ForEach([12,16,20,24,32], id: \.self) { Text("\($0) pt").tag(CGFloat($0)) }
                         }
@@ -113,10 +126,10 @@ struct StylePanel: View {
             }
             .navigationTitle("\(active == .select ? "Ink" : active.rawValue) style").navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
-            .sheet(isPresented: $customLabel) {
+            .sheet(isPresented: $editingLabel) {
                 TextPanel(title: active == .loupe ? "Loupe label" : "Arrow label", value: doc.activeLabel,
                           placeholder: "Add a label", allowsEmpty: true, apply: doc.setLabel)
             }
-        }.presentationDetents(active == .loupe ? [.large] : [.medium, .large]).presentationDragIndicator(.visible)
+        }.presentationDetents(detents).presentationDragIndicator(.visible)
     }
 }

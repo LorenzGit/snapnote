@@ -127,7 +127,7 @@ enum Renderer {
         case .text:
             if mark.textBackground && !mark.text.isEmpty { drawTextBackground(in: mark.bounds) }
             (mark.text as NSString).draw(at: CGPoint(x: start.x + 6, y: start.y + 4), withAttributes: [
-                .font: DrawingFont.systemFont(ofSize: mark.fontSize, weight: .semibold), .foregroundColor: mark.color
+                .font: DrawingFont.systemFont(ofSize: mark.fontSize, weight: .semibold), .foregroundColor: mark.textColor
             ])
         case .guide:
             guard let imageSize, let guide = GuideGeometry(mark, imageSize: imageSize) else { return }
@@ -164,7 +164,7 @@ enum Renderer {
         if mark.textBackground { drawTextBackground(in: bounds) }
         context.translateBy(x: rect.minX, y: rect.minY)
         context.scaleBy(x: scale, y: scale)
-        (mark.text as NSString).draw(at: .zero, withAttributes: [.font: font, .foregroundColor: mark.color])
+        (mark.text as NSString).draw(at: .zero, withAttributes: [.font: font, .foregroundColor: mark.textColor])
     }
 
     private static func drawTextBackground(in rect: CGRect) {

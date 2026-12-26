@@ -296,7 +296,7 @@ struct MobileEditor: View {
             if doc.selectedMark?.tool == .image {
                 command("Layers", "square.stack.3d.up", captions: captions, label: "Image layers") { panel = .layers }
             } else {
-                command("Style", "circle.inset.filled", captions: captions, ink: Color(uiColor: doc.selectedMark?.color ?? doc.color)) { panel = .style }
+                command("Style", "paintpalette", captions: captions) { panel = .style }
             }
         case .crop:
             if let mark = doc.selectedMark, mark.tool == .image {
@@ -339,13 +339,13 @@ struct MobileEditor: View {
     }
 
     private func command(_ title: String, _ symbol: String, captions: Bool, label: String? = nil, selected: Bool = false,
-                         prominent: Bool = false, ink: Color? = nil, action: @escaping () -> Void) -> some View {
+                         prominent: Bool = false, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             VStack(spacing: 2) {
                 Image(systemName: symbol)
                     .font(.system(size: prominent ? 23 : 18, weight: .medium))
                     .frame(height: 21)
-                    .foregroundStyle(ink ?? (prominent ? Color.accentColor : selected ? dockColor : .primary))
+                    .foregroundStyle(prominent ? Color.accentColor : selected ? dockColor : .primary)
                 if captions {
                     Text(title).font(.caption2.weight(.medium)).lineLimit(1).minimumScaleFactor(0.8)
                         .foregroundStyle(selected ? dockColor : .primary)

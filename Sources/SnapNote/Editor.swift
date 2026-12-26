@@ -94,9 +94,12 @@ struct Editor: View {
                 }
                 separator
                 Button { app.finishText(); colors.toggle() } label: {
-                    Circle().fill(Color(nsColor: document.color)).frame(width: 15, height: 15)
-                        .overlay(Circle().stroke(.white.opacity(0.5), lineWidth: 1))
-                        .frame(width: 30, height: 30)
+                    VStack(spacing: 2) {
+                        Image(systemName: "paintpalette").font(.system(size: 13, weight: .medium))
+                        Capsule().fill(Color(nsColor: document.color)).frame(width: 18, height: 3)
+                            .overlay(Capsule().strokeBorder(.gray.opacity(0.5), lineWidth: 0.5))
+                    }
+                    .frame(width: 30, height: 30).contentShape(Rectangle())
                 }.buttonStyle(.plain).help("Ink color · ⌘K").accessibilityLabel("Ink color").keyboardShortcut("k", modifiers: .command)
                     .popover(isPresented: $colors) { colorPanel }
                 Menu {
@@ -164,13 +167,13 @@ struct Editor: View {
 
     private var labelMenu: some View {
         let label = document.activeLabel
-        let title = label.isEmpty ? "No label" : label
+        let title = label.isEmpty ? "Add label" : label
         return Button {
             app.finishText(); noteFocused = false; labelOptions.toggle()
         } label: {
             HStack(spacing: 3) {
                 Text(title).lineLimit(1).truncationMode(.tail).frame(maxWidth: 120)
-                Image(systemName: "chevron.down").font(.system(size: 8))
+                Image(systemName: "pencil").font(.system(size: 10))
             }.font(.system(size: 11, weight: .medium)).padding(.horizontal, 5).frame(height: 30)
         }.buttonStyle(.plain).fixedSize()
             .accessibilityLabel("\(labelTitle): \(title)").help("\(labelTitle) and label size · ⌘⇧L").keyboardShortcut("l", modifiers: [.command, .shift])
@@ -228,34 +231,21 @@ struct Editor: View {
     private var labelPanel: some View {
         VStack(alignment: .leading, spacing: 12) {
             Text(labelTitle).font(.system(size: 12, weight: .semibold))
-            ForEach([""] + Document.arrowPresets, id: \.self) { label in
-                Button {
-                    document.setLabel(label)
-                    labelOptions = false
-                } label: {
-                    HStack {
-                        Text(label.isEmpty ? "No label" : label)
-                        Spacer()
-                        if document.activeLabel == label {
-                            Image(systemName: "checkmark")
-                        }
-                    }.contentShape(Rectangle())
-                }.buttonStyle(.plain).padding(.vertical, 3)
-                    .help(label.isEmpty ? "Remove the label" : "Use \(label) as the label")
-            }
-            Divider()
-            VStack(alignment: .leading, spacing: 7) {
-                Text("Custom label").font(.system(size: 12, weight: .semibold))
-                ArrowLabelField(text: $customLabel, onSubmit: applyCustomLabel, title: labelTitle)
-                    .frame(height: min(100, max(24, CGFloat(customLabel.components(separatedBy: "\n").count) * 17 + 8)))
-                Text("Shift+Return: new line · Return: apply")
-                    .font(.system(size: 10)).foregroundStyle(.secondary)
-                HStack {
-                    Spacer()
-                    Button("Apply") { applyCustomLabel() }
-                        .buttonStyle(.borderedProminent).controlSize(.small).help("Apply custom label · Return")
-                        .disabled(customLabel.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+            ArrowLabelField(text: $customLabel, onSubmit: applyCustomLabel, title: labelTitle)
+                .frame(height: min(100, max(24, CGFloat(customLabel.components(separatedBy: "\n").count) * 17 + 8)))
+            Text("Shift+Return for a new line · Return to apply")
+                .font(.system(size: 10)).foregroundStyle(.secondary)
+            HStack {
+                if !document.activeLabel.isEmpty {
+                    Button("Remove label") {
+                        document.setLabel("")
+                        labelOptions = false
+                    }.controlSize(.small)
                 }
+                Spacer()
+                Button("Apply") { applyCustomLabel() }
+                    .buttonStyle(.borderedProminent).controlSize(.small).help("Apply label · Return")
+                    .disabled(customLabel.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
             }
             Divider()
             HStack {
@@ -273,11 +263,7 @@ struct Editor: View {
             Text(document.labelingLoupe ? "Drag the arrow tip or dashed area to change the magnified detail." : "Drag square handles to resize the arrow. Drag the round handle to curve it.")
                 .font(.system(size: 11)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
         }.padding(16).frame(width: 230)
-            .onAppear {
-                let current = document.activeLabel
-                customLabel = Document.arrowPresets.contains(current) ? "" : current
-            }
-
+            .onAppear { customLabel = document.activeLabel }
     }
 
     private func applyCustomLabel() {

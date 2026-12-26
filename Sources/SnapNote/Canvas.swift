@@ -224,7 +224,6 @@ final class AnnotationCanvas: NSView, NSTextFieldDelegate {
         let x = imageRect.minX + p.x*zoom, y = imageRect.minY + p.y*zoom
         let field = NSTextField(frame: CGRect(x: x, y: y, width: max(120, min(340, bounds.width-x-8)), height: max(32, mark.fontSize*zoom+16)))
         field.font = .systemFont(ofSize: max(12,mark.fontSize*zoom), weight: .semibold)
-        field.textColor = mark.color; field.drawsBackground = false
         field.usesSingleLineMode = false
         field.maximumNumberOfLines = 0
         field.cell?.wraps = false
@@ -245,9 +244,11 @@ final class AnnotationCanvas: NSView, NSTextFieldDelegate {
 
     func updateTextBackground() {
         guard let field = textField, let mark = editingMark else { return }
+        field.textColor = mark.textColor
         field.backgroundColor = .black
         field.drawsBackground = mark.textBackground
         if let editor = field.currentEditor() as? NSTextView {
+            editor.textColor = mark.textColor
             editor.backgroundColor = .black
             editor.drawsBackground = mark.textBackground
             editor.needsDisplay = true

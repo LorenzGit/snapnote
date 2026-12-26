@@ -9,9 +9,9 @@ Mark up an image and share it with a note. On Mac, capture a region of the scree
 Open a photo or screenshot, tap **Share**, then **Edit in SnapNote** in the actions list. You can also swipe to **More** in the row of apps and choose **SnapNote**. The editor opens in the share sheet. You can also start in SnapNote and choose an image from Photos, Files, or the clipboard.
 
 - Pick a tool along the bottom in portrait or the side in landscape. On iPhones with a Dynamic Island, the tools sit on the opposite edge. Tap the chevron to hide or show the toolbar. Drag to draw an arrow, line, box, or ellipse. Tap to place a guide or text. Pinch to zoom and pan with two fingers.
-- Choose **Move** to select and drag an annotation. Drag an arrow’s end handles to resize it or the middle handle to bend it. Tap **Style** for ink, size, arrow labels, text backgrounds, square or circle constraints, and guide options.
+- Choose **Move** to select and drag an annotation. Drag an arrow’s end handles to resize it or the middle handle to bend it. Tap **Style** (the palette) for ink, size, arrow labels, text backgrounds, square or circle constraints, and guide options.
 - Use **Loupe** to magnify a detail. Drag from the source to place the lens, then drag the lens to move it. The round handle resizes it. Once the source is outside the lens, drag the arrow tip or dashed source area to magnify a different detail. In **Style** on iOS or **Loupe settings** on Mac, turn **Show source arrow** on or off, choose a circle or rectangle, and set magnification to 4×, 6×, 8×, or 10×. The default is 6×.
-- Add a loupe label in **Style** on iOS or the label menu beside magnification on Mac. Pick a preset or enter your own text, set the size, and choose whether to show a black background. The label moves with the lens even when the arrow is hidden.
+- For an arrow or loupe, tap **Style** then **Add label**. Type your text and tap **Apply**. Tap **Edit label** to change it or clear the text to remove it. Labels and standalone text start with **Black background** on. A loupe label moves with the lens even when the arrow is hidden.
 - Tap **Add image** (the photo with a plus) to choose one or more images from Photos or Files, or paste a copied image. Use **Move** to drag an added image, or drag a corner to scale it proportionally.
 - With an added image selected, **Crop** trims just that image. Drag edges or corners, move the crop area, then tap **Apply**. Use **Reset** to recover the entire original. Tap **Layers** to select a covered image or change its stacking order. You can also open **Image Layers** from **Add image**.
 - Draw or move any annotation past a photo edge to extend that side with white space. The PNG includes the extended canvas. On iPhone or iPad, pinch inward for more drawing room.
@@ -34,10 +34,10 @@ No account, network access, uploads, or analytics. Drafts and images stay on you
 
 ## Annotate
 
-- Arrows with draggable endpoints, a curve handle, preset phrases, and custom multiline labels. Labels follow the tail direction, stay inside the image, and move smoothly while you drag.
-- In the custom arrow label field, Shift+Return adds a line and Return applies the label.
+- Arrows with draggable endpoints, a curve handle, and custom multiline labels. Labels follow the tail direction, stay inside the image, and move smoothly while you drag.
+- Click **Add label** beside the arrow or loupe tool to type a label. Shift+Return adds a line and Return applies the label. Click an existing label in the toolbar to edit or remove it.
 - Freehand drawing, rectangles, ellipses, and colored multiline text.
-- Optional black backgrounds for arrow labels and regular text. Use the arrow-label dropdown or the contextual Text background toolbar button. Each annotation keeps its setting; transparent is the default.
+- Arrow labels, loupe labels, and standalone text start with a black background. Toggle it in the label editor or with the **Text background** toolbar button. Black lettering appears white when the background is on.
 - Full-image dotted guides with optional percentage labels. Vertical guides measure left to right; horizontal guides measure top to bottom. Labels stay inside the image.
 - Shift-drag for circles and squares. Select marks to move them or change their color and size.
 - A footer note that grows from one to five lines, then scrolls. Export adds it below the original image without side padding.
@@ -53,14 +53,14 @@ No account, network access, uploads, or analytics. Drafts and images stay on you
 | G | Place or drag a dotted guide |
 | Shift+G | Switch guide direction, preserving its percentage |
 | ⌘⇧P | Show/hide the selected guide percentage, or set it for new guides |
-| ⌘⇧B | Toggle a black background for arrow labels or regular text, including while typing |
+| ⌘⇧B | Toggle a black background for arrow labels, loupe labels, or regular text, including while typing |
 | Shift+Enter | Add a line while typing an annotation |
 | Enter or click outside | Finish annotation text and return to Move |
 | Escape | Cancel text or deselect a mark |
 | Delete | Delete the selected mark |
 | [ / ] | Decrease / increase stroke or text size |
 | ⌘K | Ink colors |
-| ⌘⇧L | Arrow labels, when Arrow or an arrow is selected |
+| ⌘⇧L | Edit the label for an arrow or loupe |
 | ⌘⇧N | Show/hide the footer note |
 | ⌘Z / ⌘⇧Z | Undo / redo |
 | ⌘⇧C | Copy annotated image and footer |

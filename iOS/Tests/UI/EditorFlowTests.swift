@@ -72,6 +72,50 @@ final class EditorFlowTests: XCTestCase {
         capture("Reopened layers")
     }
 
+    func testCustomArrowLabelAndTextDefaults() throws {
+        XCUIDevice.shared.orientation = .portrait
+        let app = XCUIApplication()
+        app.launch()
+        let sample = app.buttons["Try the sample"]
+        if !sample.exists { app.buttons["Open image"].tap() }
+        sample.tap()
+        let canvas = app.descendants(matching: .any)["canvas"].firstMatch
+        XCTAssertTrue(canvas.waitForExistence(timeout: 5))
+        app.buttons["Arrow"].tap()
+        canvas.coordinate(withNormalizedOffset: CGVector(dx: 0.45, dy: 0.47))
+            .press(forDuration: 0.1, thenDragTo: canvas.coordinate(withNormalizedOffset: CGVector(dx: 0.75, dy: 0.55)))
+        XCTAssertEqual(canvas.value as? String, "1 annotations")
+        let style = app.buttons["Style"]
+        style.tap()
+        let background = app.switches["Black background"].firstMatch
+        XCTAssertEqual(background.value as? String, "1")
+        XCTAssertTrue(app.buttons["Add label"].isHittable)
+        XCTAssertTrue(background.isHittable)
+        let shot = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+        shot.name = "Arrow style"
+        shot.lifetime = .keepAlways
+        add(shot)
+        app.buttons["Add label"].tap()
+        let field = app.descendants(matching: .any)["annotationField"].firstMatch
+        field.typeText("Move")
+        app.buttons["Apply"].tap()
+        app.buttons["Done"].tap()
+        let labeled = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+        labeled.name = "Labeled arrow"
+        labeled.lifetime = .keepAlways
+        add(labeled)
+        style.tap()
+        app.buttons["Edit label"].tap()
+        XCTAssertEqual(field.value as? String, "Move")
+        field.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: 4))
+        app.buttons["Apply"].tap()
+        XCTAssertTrue(app.buttons["Add label"].exists)
+        app.buttons["Done"].tap()
+        app.buttons["Text"].tap()
+        style.tap()
+        XCTAssertEqual(background.value as? String, "1")
+    }
+
     func testLoupeSourceAndLabel() throws {
         XCUIDevice.shared.orientation = .portrait
         let app = XCUIApplication()
@@ -111,12 +155,10 @@ final class EditorFlowTests: XCTestCase {
         }
         capture("Loupe magnification")
         app.buttons["6×"].tap()
-        app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Label'")).firstMatch.tap()
-        app.buttons["Custom label…"].tap()
+        app.buttons["Add label"].tap()
         app.descendants(matching: .any)["annotationField"].firstMatch.typeText("Detail")
         app.buttons["Apply"].tap()
         let background = app.switches["Black background"].firstMatch
-        toggle(background)
         XCTAssertEqual(background.value as? String, "1")
         app.buttons["Done"].tap()
         capture("Labeled lens")

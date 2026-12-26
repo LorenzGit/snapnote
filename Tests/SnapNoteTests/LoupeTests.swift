@@ -45,9 +45,9 @@ final class LoupeTests: XCTestCase {
         doc.selected = mark.id
         doc.setLabel("A detail")
         doc.setLabelSize(24)
-        doc.setLabelBackground(true)
+        XCTAssertTrue(doc.activeLabelBackground)
         XCTAssertEqual(doc.arrowLabel, "")
-        XCTAssertFalse(doc.arrowTextBackground)
+        XCTAssertTrue(doc.arrowTextBackground)
         XCTAssertEqual(doc.makeLoupe(at: source).text, "A detail")
         let labeled = try XCTUnwrap(doc.selectedMark)
         let layout = try XCTUnwrap(LoupeGeometry(labeled, imageSize: image.size))
@@ -67,7 +67,8 @@ final class LoupeTests: XCTestCase {
         XCTAssertEqual(moved.points, [center])
         XCTAssertEqual(moved.sourceArrow?.end, CGPoint(x: 100, y: 120))
         XCTAssertGreaterThan(try pixel(center, on: moved).redComponent, 0.9)
-        doc.undo()
+        doc.setLabelBackground(false)
+        XCTAssertTrue(doc.arrowTextBackground)
         var plain = doc.marks[0]
         XCTAssertFalse(plain.textBackground)
         plain.loupe?.showsArrow = false
@@ -75,6 +76,8 @@ final class LoupeTests: XCTestCase {
         XCTAssertEqual(plain.lensHandle(at: source, tolerance: 8), .source)
         XCTAssertGreaterThan(try pixel(shaft, on: plain).greenComponent, 0.9)
         XCTAssertGreaterThan(try pixel(label, on: plain).redComponent, 0.9)
+        doc.undo()
+        XCTAssertTrue(doc.marks[0].textBackground)
     }
 
     func testSmallLensRetainsMoveTargetAndCaptionClearsSource() throws {
