@@ -72,9 +72,23 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     }
 
     func showEditor() {
-        guard window != nil else { return }
+        guard let window else { return }
+        if NSApp.isHidden { NSApp.unhideWithoutActivation() }
+        if window.isMiniaturized { window.deminiaturize(nil) }
         window.makeKeyAndOrderFront(nil)
         NSApp.activate(ignoringOtherApps: true)
+    }
+
+    func presentCapture(_ image: NSImage) {
+        document.load(image)
+        // The shortcut may have been pressed on a different desktop.
+        if !window.styleMask.contains(.fullScreen) {
+            window.collectionBehavior.insert(.moveToActiveSpace)
+        }
+        showEditor()
+        // The system selection overlay can still own focus as screencapture exits.
+        // Raise this window once, even if app activation hasn't completed yet.
+        window.orderFrontRegardless()
     }
 
     func registerHotKey() {
@@ -132,7 +146,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
                 defer { try? FileManager.default.removeItem(at: url) }
                 self.captureProcess = nil; self.document.capturing = false
                 if let image = NSImage(contentsOf: url) {
-                    self.document.load(image); self.showEditor()
+                    self.presentCapture(image)
                 } else if let failure = Self.captureFailure(String(decoding: errorData, as: UTF8.self)) {
                     self.document.status = "Capture failed"
                     self.showError(failure)

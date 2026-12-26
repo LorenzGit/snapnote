@@ -6,6 +6,33 @@ import XCTest
 final class LaunchTests: XCTestCase {
     override class func setUp() { super.setUp(); _ = NSApplication.shared }
 
+    private final class EditorWindow: NSWindow {
+        var raised = false
+        override func orderFrontRegardless() {
+            raised = true
+            super.orderFrontRegardless()
+        }
+    }
+
+    func testSuccessfulCaptureRaisesHiddenEditorWithoutPinningIt() {
+        let delegate = AppDelegate()
+        let window = EditorWindow(contentRect: NSRect(x: 0, y: 0, width: 680, height: 440),
+                                  styleMask: [.titled, .miniaturizable], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        delegate.window = window
+        defer { window.close() }
+        window.orderOut(nil)
+        NSApp.hide(nil)
+        let image = NSImage(size: NSSize(width: 200, height: 100))
+        delegate.presentCapture(image)
+        XCTAssertTrue(delegate.document.image === image)
+        XCTAssertFalse(NSApp.isHidden)
+        XCTAssertTrue(window.isVisible)
+        XCTAssertTrue(window.raised)
+        XCTAssertTrue(window.collectionBehavior.contains(.moveToActiveSpace))
+        XCTAssertEqual(window.level, .normal)
+    }
+
     func testCaptureFailureDistinguishesUpdateFromDenialAndCancellation() throws {
         let failure = try XCTUnwrap(AppDelegate.captureFailure("could not create image from rect"))
         XCTAssertTrue(failure.contains("⌘Q"))
